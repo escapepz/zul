@@ -35,6 +35,7 @@ ZUL.defaultLevel = ZUL.Level.INFO
 -- Sandbox options cache
 ZUL.sandboxOptions = {
     globalLogLevel = nil,
+    printHookMode = nil,
     includeMods = {},
     excludeMods = {},
     loaded = false,
@@ -96,26 +97,38 @@ function ZUL.loadSandboxOptions(force)
     }
     ZUL.sandboxOptions.globalLogLevel = levelMap[globalLevel] or ZUL.Level.INFO
 
-    -- Parse include mods list
+    -- Load print hook mode
+    -- Convert sandbox option index to mode name
+    -- 1=off (Disabled), 2=unified (Unified), 3=permod (Per Mod)
+    local printHookModeMap = {
+        [1] = "off",
+        [2] = "unified",
+        [3] = "permod",
+    }
+    ---@diagnostic disable-next-line: undefined-field
+    local printHookMode = sandboxVars.ZUL.PrintHookMode
+    ZUL.sandboxOptions.printHookMode = printHookModeMap[printHookMode] or "unified"
+
+    -- Parse include mods list (keys are stored lowercase for case-insensitive lookup)
     ---@diagnostic disable-next-line: undefined-field
     local includeMods = sandboxVars.ZUL.IncludeMods or ""
     if includeMods and includeMods ~= "" then
         for modName in string.gmatch(includeMods, "([^,]+)") do
             local trimmed = modName:match("^%s*(.-)%s*$") -- Trim whitespace
             if trimmed ~= "" then
-                ZUL.sandboxOptions.includeMods[trimmed] = true
+                ZUL.sandboxOptions.includeMods[trimmed:lower()] = true
             end
         end
     end
 
-    -- Parse exclude mods list
+    -- Parse exclude mods list (keys are stored lowercase for case-insensitive lookup)
     ---@diagnostic disable-next-line: undefined-field
     local excludeMods = sandboxVars.ZUL.ExcludeMods or ""
     if excludeMods and excludeMods ~= "" then
         for modName in string.gmatch(excludeMods, "([^,]+)") do
             local trimmed = modName:match("^%s*(.-)%s*$") -- Trim whitespace
             if trimmed ~= "" then
-                ZUL.sandboxOptions.excludeMods[trimmed] = true
+                ZUL.sandboxOptions.excludeMods[trimmed:lower()] = true
             end
         end
     end
@@ -127,13 +140,15 @@ end
 --- @param modName string
 --- @return boolean
 function ZUL.shouldApplySandboxSettings(modName)
-    -- Always exclude ZUL itself from sandbox settings
-    if modName == "ZUL" then
+    local lowerName = modName:lower()
+
+    -- Always exclude ZUL itself from sandbox settings (case-insensitive)
+    if lowerName == "zul" then
         return false
     end
 
-    -- If mod is in exclude list, don't apply settings
-    if ZUL.sandboxOptions.excludeMods[modName] then
+    -- If mod is in exclude list, don't apply settings (keys are stored lowercase)
+    if ZUL.sandboxOptions.excludeMods[lowerName] then
         return false
     end
 
@@ -148,8 +163,8 @@ function ZUL.shouldApplySandboxSettings(modName)
         return true
     end
 
-    -- If include list exists, only apply to mods in the list
-    return ZUL.sandboxOptions.includeMods[modName] == true
+    -- If include list exists, only apply to mods in the list (keys are stored lowercase)
+    return ZUL.sandboxOptions.includeMods[lowerName] == true
 end
 
 --- Set the log level for a specific mod

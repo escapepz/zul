@@ -24,3 +24,12 @@ option ZUL.ExcludeMods
 	page = ZUL,
 	translation = ZUL_ExcludeMods,
 }
+
+option ZUL.PrintHookMode
+{
+	type = enum,
+	numValues = 3,
+	default = 2,
+	page = ZUL,
+	translation = ZUL_PrintHookMode,
+}
