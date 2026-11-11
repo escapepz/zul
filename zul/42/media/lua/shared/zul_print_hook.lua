@@ -50,7 +50,12 @@ local FLUSH_INTERVAL_MS = 2000
 local HOOK_CHUNKNAME = "zul_print_hook.lua"
 local UNIFIED_SINK_NAME = "ZUL_Prints"
 -- PerMod attribution (PRINT_HOOK_DESIGN section 6.4)
-local ATTRIBUTION_MAX_FRAMES = 5
+-- Cap = EXAMINED frames (hook + Java frames included). VERIFICATION RUN 5 (2026-11-12):
+-- the real print stack puts the caller at examined 6 (walk debug: sawHook=true,
+-- examined=5, basename=nil) - one frame deeper than modeled, so 5 silently unattributed
+-- every print. 12 keeps a hard bound (~24 Java calls worst case, opt-in mode) while
+-- covering nested print wrappers.
+local ATTRIBUTION_MAX_FRAMES = 12
 local SUB_FOLDERS = { "shared", "client", "server" }
 
 -- State: per-sink buffers (sinkName -> { n, lines }), reused in place via wipe after flush
