@@ -121,7 +121,7 @@ Comma-separated list of mod names to exclude from ZUL sandbox settings.
 
 Since v1.3.0, ZUL can intercept the global `print()` function and route its output to file logs instead of the console. This is controlled by the **Print Hook Mode** sandbox option (`ZUL.PrintHookMode`):
 
-- **Disabled**: `print()` behaves exactly as vanilla — everything goes to the console.
+- **Disabled**: once sandbox settings load, in-game `print()` behaves exactly as vanilla — everything goes to the console. Prints that occur before settings load (mod load-time, main menu) still go to the unified file, because the mode value is unavailable until then.
 - **Unified (default)**: every intercepted print is buffered and flushed to a single session file: `Zomboid/Logs/<session>_ZUL_Prints.txt`.
 - **Per Mod**: prints are attributed to the source mod via callframe inspection and written to `Zomboid/Logs/<session>_<modID>_prints.txt`.
 
@@ -129,9 +129,9 @@ Notes:
 
 - Log files are session-scoped: names are stamped with the session's startup timestamp and files land in `Zomboid/Logs/`.
 - In Per Mod mode, prints that cannot be attributed to a mod fall back to the unified file.
-- `ZUL.log()` keeps its normal console output — the hook passes it through.
-- **Lag lever**: raising the Global Log Level to WARN or above silences intercepted prints entirely. Use this against print-spam mods.
-- Mods not managed by ZUL (per the Include/Exclude lists above) have their prints routed back to the vanilla console (passthrough).
+- `ZUL.log()` keeps its normal console output — it bypasses the hook entirely by writing through ZUL's saved vanilla `print` reference (`ZUL._vanillaPrint`).
+- **Lag lever**: raising the Global Log Level to WARN or above silences prints that ZUL manages/captures. In Per Mod mode, excluded/unmanaged mods' prints still passthrough to the console. Use this against print-spam mods.
+- In Per Mod mode, mods not managed by ZUL (per the Include/Exclude lists above) have their prints routed back to the vanilla console (passthrough). In Unified mode (the default), the same mods' prints are captured into the unified file.
 
 ### Limitations
 

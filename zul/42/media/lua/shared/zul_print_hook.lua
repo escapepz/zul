@@ -64,6 +64,10 @@ local basenameCache = {}
 local callframeOk = false
 local mapLegOk = false
 local probeInfo = { loadstring = "nil", debug = "nil" }
+-- PerMod degrade notice (spec 6.4/6.5: degrade must not be silent): one-shot per session;
+-- the flag governs, not the probe count, so a later refresh with the flags still false
+-- cannot repeat it. Emitted via vanillaPrint - never print.
+local degradeNoticeSent = false
 
 -- Reused format scratch: private, wiped before use, never stored or sent
 local scratch = {}
@@ -345,6 +349,18 @@ local function probeEnvironment()
     callframeOk = ok and coroOk == true
     local mapOk, mapReader = pcall(getModFileReader, "zul", "media/lua/shared/zul.lua", false)
     mapLegOk = mapOk and mapReader ~= nil
+    probeInfo.callframeOk = callframeOk
+    probeInfo.mapLegOk = mapLegOk
+    if not degradeNoticeSent and getMode() == "permod" and (not callframeOk or not mapLegOk) then
+        degradeNoticeSent = true
+        vanillaPrint(
+            "[ZUL] Print hook: per-mod attribution unavailable (callframeOk="
+                .. tostring(callframeOk)
+                .. ", mapLegOk="
+                .. tostring(mapLegOk)
+                .. ") - prints routed to unified file"
+        )
+    end
 end
 
 -- Event registration, once (guarded by the same snapshot; duplicates fire twice otherwise).

@@ -205,3 +205,10 @@ Fresh builder (general-purpose subagent) đọc doc + AGENTS.md + zul.lua/zul_in
 | Q5 | Per-mod sink trùng file với `ZUL.logImpl` (print thô trộn log cấu trúc) | **THEIRS — đã trả lời** | User chọn sink riêng: `writeLog(modID .. "_prints", chunk)` — tách print khỏi log cấu trúc, bảo vệ log cấu trúc khỏi 10MB recreate của file print |
 | Q6 | Ai sở hữu time check 2s (anti-goal per-print cost) | Minor — settled (call của author) | §6.3: print path chỉ check counter; time check độc quyền ở flusher |
 | Q7 | Flush failure policy (memory unbounded vs console spam vs drop) | Minor — settled (call của author) | §6.3: pcall writeLog; fail → degrade chunk qua vanillaPrint + clear (rate giới hạn bởi nhịp flusher) |
+
+- **Final-review note (spec trade-off, đã chốt):** §6.4's "excluded mod không bao giờ bị
+  gate-drop" và "print bị gate chặn không tốn chi phí attribution" loại trừ nhau —
+  passthrough cần modID mà chỉ attribution cung cấp được; plan chọn thứ tự
+  attribute → passthrough → gate, giữ nguyên ràng buộc đầu. Hệ quả: PerMod mode khi lever
+  được nâng, print bị gate chặn vẫn trả chi phí walk (rẻ: cap 5 frame, cache basename) —
+  không buffer, không writeLog.
