@@ -1,0 +1,442 @@
+-- @author eScape <https://github.com/escapepz/ZUL>
+
+-- media/lua/shared/zul2/zul_print_hook.lua
+-- Global print interception -> buffered file logs (ZUL print hook, docs/PRINT_HOOK_DESIGN.md).
+-- Modes (sandbox ZUL.PrintHookMode, nil before settings load -> "unified"):
+--   off     = every print passes through vanillaPrint untouched
+--   unified = every print buffers into the "ZUL_Prints" sink, flushed to file by writeLog
+--   permod  = per-mod attribution via callframe walk; degrades to unified on any failure
+-- Contract: never throws into the caller, never calls print itself; all output goes through
+-- per-sink buffers flushed via writeLog, degrading to vanillaPrint on flush failure.
+
+local ZUL = require("zul")
+if not ZUL then
+    -- zul.lua failed to load; leave print fully vanilla instead of half-installing.
+    return
+end
+
+-- Localized stdlib/Java globals (stable for the whole session)
+local select, tostring, type = select, tostring, type
+local pairs, pcall = pairs, pcall
+local concat, wipe = table.concat, table.wipe
+local getTimestampMs = getTimestampMs
+local writeLog = writeLog
+-- Callframe / mod-mapping globals used by PerMod attribution (PRINT_HOOK_DESIGN section 6.4)
+local getCurrentCoroutine, getCallframeTop = getCurrentCoroutine, getCallframeTop
+local getCoroutineCallframeStack = getCoroutineCallframeStack
+local getFilenameOfCallframe = getFilenameOfCallframe
+local getActivatedMods, getModFileReader = getActivatedMods, getModFileReader
+
+-- Capture guard: take vanilla print exactly once; a hot reload must not double-wrap.
+-- firstInstall snapshots the guard flag so the install step and every event registration
+-- below share the same condition (the guard sets the flag immediately, so re-reading it
+-- later in this file would always be false).
+local vanillaPrint = print
+---@diagnostic disable-next-line: undefined-field
+local firstInstall = not ZUL._printHookInstalled
+if firstInstall then
+    ---@diagnostic disable-next-line: undefined-field
+    ZUL._vanillaPrint = print
+    ---@diagnostic disable-next-line: undefined-field
+    ZUL._printHookInstalled = true
+else
+    ---@diagnostic disable-next-line: undefined-field
+    vanillaPrint = ZUL._vanillaPrint
+end
+
+-- ===== pure core (no Java globals — testkit-specifiable) =====
+-- Helpers in this section take their inputs as parameters and never call a Java global:
+-- structural prep for the deferred v2 testkit (ZUL_V2_DESIGN section 4). Their private
+-- state (scratch, buffers, sinkNameCache) lives directly above them.
+
+-- Reused format scratch: private, wiped before use, never stored or sent
+local scratch = {}
+-- Per-sink buffers (sinkName -> { n, lines }), reused in place via wipe after flush
+local buffers = {}
+-- Per-mod sink name cache (consumed by sinkNameFor below)
+local sinkNameCache = {}
+
+--- Format print arguments vanilla-compatible: tostring each arg, join with tabs.
+--- Reuses the private scratch table so a print allocates nothing but the line string.
+---@vararg any
+---@return string
+local function formatArgs(...)
+    local count = select("#", ...)
+    wipe(scratch)
+    for i = 1, count do
+        scratch[i] = tostring((select(i, ...)))
+    end
+    return concat(scratch, "\t")
+end
+
+--- Append one formatted line to a sink's buffer (counter append, never #t).
+---@param sinkName string
+---@param line string
+local function appendLine(sinkName, line)
+    local buf = buffers[sinkName]
+    if not buf then
+        buf = { n = 0, lines = {} }
+        buffers[sinkName] = buf
+    end
+    buf.n = buf.n + 1
+    buf.lines[buf.n] = line
+end
+
+--- Derive the file basename from a getFilenameOfCallframe return value. VERIFICATION FIX
+--- (in-game run 2, 2026-11-12): the API returns closure.prototype.filename, which is
+--- FuncState.currentfullFile - a "/"-separated path like "media/lua/shared/x.lua" - NOT the
+--- basename chunkname (that lives in prototype.file = FuncState.currentFile). Both the
+--- sawHook comparison and the map-leg probe must use the basename derived here.
+---@param path string?
+---@return string?
+local function basenameOf(path)
+    if not path then
+        return nil
+    end
+    return path:match("([^/\\]+)$") or path
+end
+
+--- Per-mod sink name cache: modID -> normalized "<safe>_prints", or false when the id
+--- cannot yield a usable file name. VERIFICATION HARDENING: Java-side FileName.sanitize
+--- already escapes the write (F5), but normalizing here keeps the file name predictable —
+--- ASCII-only (no unicode/logger-charset questions), bounded length (well below Windows
+--- MAX_PATH for <cache>/Logs/<ts>_<name>.txt), and identical across sessions. Two ids that
+--- normalize to the same key share one file (mixed lines, no loss) — accepted, documented.
+---@param modID string
+---@return string|false
+local function sinkNameFor(modID)
+    local cached = sinkNameCache[modID]
+    if cached ~= nil then
+        return cached
+    end
+    local safe = modID:gsub("[^%w%-]", "_")
+    if #safe > 48 then
+        safe = safe:sub(1, 48)
+    end
+    local name = safe ~= "" and (safe .. "_prints") or false
+    sinkNameCache[modID] = name
+    return name
+end
+-- ===== end pure core =====
+
+-- Constants
+local FLUSH_MAX_LINES = 100
+local FLUSH_INTERVAL_MS = 2000
+local HOOK_CHUNKNAME = "zul_print_hook.lua"
+local UNIFIED_SINK_NAME = "ZUL_Prints"
+-- PerMod attribution (PRINT_HOOK_DESIGN section 6.4)
+-- Cap = EXAMINED frames (hook + Java frames included). VERIFICATION RUN 5 (2026-11-12):
+-- the real print stack puts the caller at examined 6 (walk debug: sawHook=true,
+-- examined=5, basename=nil) - one frame deeper than modeled, so 5 silently unattributed
+-- every print. 12 keeps a hard bound (~24 Java calls worst case, opt-in mode) while
+-- covering nested print wrappers.
+local ATTRIBUTION_MAX_FRAMES = 12
+local SUB_FOLDERS = { "shared", "client", "server" }
+
+-- State: attribution/probe state (pure-core helper state lives in the section above)
+local nextFlushMs = 0
+-- PerMod attribution state (PRINT_HOOK_DESIGN section 6.4): basenameCache maps
+-- basename -> modID|false (false = resolved: no attribution; absent key = not probed yet)
+local attributionBroken = false
+local basenameCache = {}
+-- Phase 0 probe results (probeInfo informational; callframeOk/mapLegOk gate the PerMod path)
+local callframeOk = false
+local mapLegOk = false
+local probeInfo = { loadstring = "nil", debug = "nil" }
+-- PerMod degrade notice (spec 6.4/6.5: degrade must not be silent): one-shot per session;
+-- the flag governs, not the probe count, so a later refresh with the flags still false
+-- cannot repeat it. Emitted via vanillaPrint - never print.
+local degradeNoticeSent = false
+
+--- Resolve the active print hook mode; nil before sandbox settings load means "unified".
+---@return string mode
+local function getMode()
+    local mode = ZUL.sandboxOptions.printHookMode
+    if mode == "off" or mode == "permod" then
+        return mode
+    end
+    return "unified"
+end
+
+--- Capture gate for intercepted prints: reads globalLogLevel DIRECTLY (bypasses
+--- shouldApplySandboxSettings so an include list cannot kill the lever silently,
+--- PRINT_HOOK_DESIGN section 6.3/Q1). Prints pass unless the global level is stricter
+--- than INFO.
+---@return boolean
+local function printGatePass()
+    return ZUL.Level.INFO >= (ZUL.sandboxOptions.globalLogLevel or ZUL.defaultLevel)
+end
+
+--- Flush one sink's buffer as a single multi-line writeLog call. writeLog runs in pcall;
+--- on failure the chunk degrades to vanillaPrint once, then the buffer is wiped and the
+--- counter reset either way (PRINT_HOOK_DESIGN section 6.3/Q7).
+---@param sinkName string
+local function flushSink(sinkName)
+    local buf = buffers[sinkName]
+    if not buf or buf.n == 0 then
+        return
+    end
+    local chunk = concat(buf.lines, "\n")
+    local ok = pcall(writeLog, sinkName, chunk)
+    if ok then
+        wipe(buf.lines)
+        buf.n = 0
+    else
+        vanillaPrint(chunk)
+        wipe(buf.lines)
+        buf.n = 0
+    end
+end
+
+--- Flush every sink buffer. pairs(buffers) runs ONLY here (flusher/OnSave) - never per print.
+local function flushAll()
+    for sinkName in pairs(buffers) do
+        flushSink(sinkName)
+    end
+end
+
+--- Resolve a Lua chunk basename to its owning activated mod: probe
+--- getModFileReader(modID, "media/lua/<sub>/<basename>", false) for each <sub> in
+--- SUB_FOLDERS and count owner mods across getActivatedMods() (leading "\" stripped, B42).
+--- Exactly one owner wins; zero or several owners resolve to false. The cache holds string
+--- ids and false ("resolved: no attribution") - an absent key (nil) means not probed yet,
+--- so cache hits never re-probe. Existence probe only: the reader is nil-checked, never
+--- read or closed. A dead map leg (mapLegOk false) short-circuits to false without caching.
+---@param basename string
+---@return string|false modID
+local function resolveBasename(basename)
+    local cached = basenameCache[basename]
+    if cached ~= nil then
+        return cached
+    end
+    if not mapLegOk then
+        -- Map leg dead (Q2): every probe would fail - no attribution; left uncached so a
+        -- later successful probe refresh can still resolve basenames.
+        return false
+    end
+    local owner = false
+    local owners = 0
+    local mods = getActivatedMods()
+    local count = mods:size()
+    for i = 0, count - 1 do
+        local modID = mods:get(i)
+        if type(modID) == "string" then
+            modID = modID:gsub("^\\", "")
+            for s = 1, 3 do
+                local path = "media/lua/" .. SUB_FOLDERS[s] .. "/" .. basename
+                if getModFileReader(modID, path, false) ~= nil then
+                    owners = owners + 1
+                    owner = modID
+                    break
+                end
+            end
+            if owners >= 2 then
+                break -- ambiguous already, stop probing
+            end
+        end
+    end
+    if owners == 1 then
+        basenameCache[basename] = owner
+        return owner
+    end
+    basenameCache[basename] = false
+    return false
+end
+
+--- Callframe walk for PerMod attribution (PRINT_HOOK_DESIGN section 6.4, Mechanism B).
+--- Walks from top-1 downward, hard cap ATTRIBUTION_MAX_FRAMES examined frames: Java frames
+--- (nil filename, F2) and this hook's own frames (derived basename == HOOK_CHUNKNAME) are
+--- skipped, the first remaining filename's basename is the caller's file. Hook frames mark
+--- sawHook for the F4 self-validation: a basename may only be trusted once the walk passed
+--- through this hook; a walk that never saw it means the stack does not belong to a hooked
+--- print (thread mismatch) and latches attributionBroken. All hook/Java frames within the
+--- cap -> nil. Must run inside attributeCaller's pcall - never called directly.
+---@return string? modID
+local function attributeWalk()
+    local coro = getCurrentCoroutine()
+    local top = getCallframeTop(coro)
+    local sawHook = false
+    local basename
+    local i = top - 1
+    local examined = 0
+    while i >= 0 and examined < ATTRIBUTION_MAX_FRAMES do
+        examined = examined + 1
+        local frame = getCoroutineCallframeStack(coro, i)
+        local fname = frame and getFilenameOfCallframe(frame) or nil
+        if fname then
+            local base = basenameOf(fname)
+            if base and base:lower() == HOOK_CHUNKNAME then
+                sawHook = true
+            else
+                basename = base or fname
+                break
+            end
+        end
+        i = i - 1
+    end
+    if not sawHook then
+        attributionBroken = true
+        return nil
+    end
+    if not basename then
+        return nil
+    end
+    local modID = resolveBasename(basename)
+    if modID == false then
+        return nil
+    end
+    return modID
+end
+
+--- Attribute the current print to the mod owning the calling Lua file. Returns the mod id,
+--- or nil when unattributed (no unique owner, ambiguous basename, dead map leg) or when the
+--- callframe machinery is unavailable (callframeOk false) or latched broken
+--- (attributionBroken - no re-walk this session). Any walk error latches attributionBroken
+--- so PerMod degrades to unified instead of throwing into the caller.
+---@return string? modID
+local function attributeCaller()
+    if not callframeOk or attributionBroken then
+        return nil
+    end
+    local ok, modID = pcall(attributeWalk)
+    if not ok then
+        attributionBroken = true
+        return nil
+    end
+    return modID
+end
+
+--- Global print replacement (PRINT_HOOK_DESIGN section 6.3). Counter-only flush check here;
+--- the 2s timestamp check lives exclusively in the OnTickEvenPaused flusher (Q6).
+--- PerMod order (section 6.4 builder ruling): attribute -> passthrough-check -> gate ->
+--- sink; an attributed excluded mod is NEVER gate-dropped, unattributed lines run the gate
+--- into the unified sink. Unified order: gate -> sink.
+---@vararg any
+local function hookedPrint(...)
+    local mode = getMode()
+    if mode == "off" then
+        return vanillaPrint(...)
+    end
+    local ok, line = pcall(formatArgs, ...)
+    if not ok then
+        return vanillaPrint(...)
+    end
+    if mode == "permod" and callframeOk and mapLegOk then
+        local modID = attributeCaller()
+        if modID and not ZUL.shouldApplySandboxSettings(modID) then
+            return vanillaPrint(line) -- excluded/include-miss -> passthrough, bypasses the gate
+        end
+        if not printGatePass() then
+            return
+        end
+        local named = modID and sinkNameFor(modID) or false
+        local sink = named ~= false and named or UNIFIED_SINK_NAME
+        appendLine(sink, line)
+        if buffers[sink].n >= FLUSH_MAX_LINES then
+            flushSink(sink)
+        end
+        return
+    end
+    if not printGatePass() then
+        return
+    end
+    appendLine(UNIFIED_SINK_NAME, line)
+    if buffers[UNIFIED_SINK_NAME].n >= FLUSH_MAX_LINES then
+        flushSink(UNIFIED_SINK_NAME)
+    end
+end
+
+-- Install once: firstInstall snapshots the capture guard above; a second load must NOT
+-- reassign print (on hot reload the old closure keeps running with its own coherent state).
+if firstInstall then
+    print = hookedPrint
+end
+
+--- Time-based flusher (OnTickEvenPaused): the ONLY place holding the 2s timestamp check (Q6).
+local function flusher()
+    local now = getTimestampMs()
+    if now < nextFlushMs then
+        return
+    end
+    nextFlushMs = now + FLUSH_INTERVAL_MS
+    flushAll()
+end
+
+--- In-world callframe probe (F3/F4): walk the top 3 callframes from getCallframeTop and
+--- require at least one Lua frame whose derived basename (prototype.filename is a full
+--- path - see basenameOf) equals HOOK_CHUNKNAME (the probe's own frames qualify). Any
+--- mismatch or error -> false, so attribution stays off this session. The first non-nil
+--- filename seen is recorded in probeInfo.sampleFrame so the degrade notice can show what
+--- the walk actually received.
+--- pcall-wrapped by probeEnvironment - never called directly.
+---@return boolean
+local function probeCallframe()
+    if type(getCurrentCoroutine) ~= "function" then
+        return false
+    end
+    local coro = getCurrentCoroutine()
+    if coro == nil then
+        return false
+    end
+    local top = getCallframeTop(coro)
+    local last = top - 3
+    if last < 0 then
+        last = 0
+    end
+    for i = top - 1, last, -1 do
+        local frame = getCoroutineCallframeStack(coro, i)
+        local fname = frame and getFilenameOfCallframe(frame) or nil
+        if fname then
+            if not probeInfo.sampleFrame then
+                probeInfo.sampleFrame = fname
+            end
+            local base = basenameOf(fname)
+            if base and base:lower() == HOOK_CHUNKNAME then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+--- Phase 0 environment probe (F8: typeof only, never call loadstring/debug). Refreshed on
+--- the same 5-event chain as initializeZUL. callframeOk: in-world callframe walk probe.
+--- mapLegOk (Q2): getModFileReader must resolve "zul2"/"media/lua/shared/zul2/zul.lua" or
+--- the map leg is dead -> PerMod degrades to unified (not silently). Both pcall-wrapped.
+local function probeEnvironment()
+    probeInfo.loadstring = type(loadstring)
+    probeInfo.debug = type(debug)
+    local ok, coroOk = pcall(probeCallframe)
+    callframeOk = ok and coroOk == true
+    local mapOk, mapReader = pcall(getModFileReader, "zul2", "media/lua/shared/zul2/zul.lua", false)
+    mapLegOk = mapOk and mapReader ~= nil
+    probeInfo.callframeOk = callframeOk
+    probeInfo.mapLegOk = mapLegOk
+    if not degradeNoticeSent and getMode() == "permod" and (not callframeOk or not mapLegOk) then
+        degradeNoticeSent = true
+        vanillaPrint(
+            "[ZUL] Print hook: per-mod attribution unavailable (callframeOk="
+                .. tostring(callframeOk)
+                .. ", mapLegOk="
+                .. tostring(mapLegOk)
+                .. ", sample="
+                .. tostring(probeInfo.sampleFrame)
+                .. ") - prints routed to unified file"
+        )
+    end
+end
+
+-- Event registration, once (guarded by the same snapshot; duplicates fire twice otherwise).
+if firstInstall then
+    -- Unified flusher: also covers pause and main menu (OnTickEvenPaused).
+    Events.OnTickEvenPaused.Add(flusher)
+    -- Durability: flush pending lines before the world saves.
+    Events.OnSave.Add(flushAll)
+    -- Phase 0 probe refresh chain (same 5 events as initializeZUL: OnGameStart never fires
+    -- on a dedicated server, OnServerStarted never fires on clients).
+    Events.OnGameBoot.Add(probeEnvironment)
+    Events.OnInitGlobalModData.Add(probeEnvironment)
+    Events.OnInitWorld.Add(probeEnvironment)
+    Events.OnGameStart.Add(probeEnvironment)
+    Events.OnServerStarted.Add(probeEnvironment)
+end
