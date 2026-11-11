@@ -66,11 +66,6 @@ local nextFlushMs = 0
 local attributionBroken = false
 local basenameCache = {}
 local sinkNameCache = {}
--- One-shot attribution diagnostics (verification run 4: permod produced no per-mod file
--- while the probe passed). The first permod-mode attribution attempt records the real
--- walk's internals into the unified sink - the next log shows exactly which stage fails.
-local walkDebug = {}
-local walkDebugSent = false
 -- Phase 0 probe results (probeInfo informational; callframeOk/mapLegOk gate the PerMod path)
 local callframeOk = false
 local mapLegOk = false
@@ -179,10 +174,6 @@ local function resolveBasename(basename)
     local owners = 0
     local mods = getActivatedMods()
     local count = mods:size()
-    walkDebug.modsCount = count
-    if count > 0 then
-        walkDebug.firstModType = type(mods:get(0))
-    end
     for i = 0, count - 1 do
         local modID = mods:get(i)
         if type(modID) == "string" then
@@ -253,9 +244,6 @@ local function attributeWalk()
         end
         i = i - 1
     end
-    walkDebug.sawHook = sawHook
-    walkDebug.examined = examined
-    walkDebug.basename = basename
     if not sawHook then
         attributionBroken = true
         return nil
@@ -283,28 +271,7 @@ local function attributeCaller()
     local ok, modID = pcall(attributeWalk)
     if not ok then
         attributionBroken = true
-        walkDebug.error = modID
-        modID = nil
-    end
-    if not walkDebugSent and getMode() == "permod" then
-        walkDebugSent = true
-        appendLine(
-            UNIFIED_SINK_NAME,
-            "[ZUL] attribution debug: sawHook="
-                .. tostring(walkDebug.sawHook)
-                .. ", examined="
-                .. tostring(walkDebug.examined)
-                .. ", basename="
-                .. tostring(walkDebug.basename)
-                .. ", modID="
-                .. tostring(modID)
-                .. ", modsCount="
-                .. tostring(walkDebug.modsCount)
-                .. ", firstModType="
-                .. tostring(walkDebug.firstModType)
-                .. ", error="
-                .. tostring(walkDebug.error)
-        )
+        return nil
     end
     return modID
 end
