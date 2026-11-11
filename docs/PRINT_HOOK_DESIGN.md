@@ -150,10 +150,14 @@ bắt buộc (kiến trúc, không phải option).
 - **Passthrough:** `shouldApplySandboxSettings(modID) == false` (exclude list / include
   list không chứa / chính ZUL) → `vanillaPrint(...)`. Unattributed/ambiguous → unified qua
   gate `"ZUL.Prints"`-tương đương (gate global trực tiếp).
-- **Per-mod sink = `writeLog(modID .. "_prints", chunk)`** — F5 cho free: sanitize,
-  session-scoped, cap 10MB. [builder-check Q5 — user chọn] **Sink riêng** tách print thô
-  khỏi file log cấu trúc ZUL API (`writeLog(modID)`) của cùng mod — lý do kỹ thuật: file
-  print có thể hit cap 10MB recreate mà không kéo theo mất log cấu trúc.
+- **Per-mod sink = `writeLog(sinkNameFor(modID), chunk)`** — F5 cho free: session-scoped,
+  cap 10MB. [builder-check Q5 — user chọn] **Sink riêng** tách print thô khỏi file log cấu
+  trúc ZUL API (`writeLog(modID)`) của cùng mod — lý do kỹ thuật: file print có thể hit cap
+  10MB recreate mà không kéo theo mất log cấu trúc. **Normalize tên file (hardening,
+  2026-11-12):** `sinkNameFor` Lua-side giữ `[A-Za-z0-9_-]` (ký tự lạ → `_`), cap 48 ký tự,
+  cache per modID — tên file ASCII-predictable bất chấp charset của ZLogger PrintStream;
+  Java `FileName.sanitize` vẫn là lưới cuối. Hai modID normalize về cùng key → chung 1 file
+  (trộn dòng, không mất log) — chấp nhận.
 
 ### 6.5 Phase 0 probes
 

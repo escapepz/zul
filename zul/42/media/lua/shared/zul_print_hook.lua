@@ -60,6 +60,7 @@ local nextFlushMs = 0
 -- basename -> modID|false (false = resolved: no attribution; absent key = not probed yet)
 local attributionBroken = false
 local basenameCache = {}
+local sinkNameCache = {}
 -- Phase 0 probe results (probeInfo informational; callframeOk/mapLegOk gate the PerMod path)
 local callframeOk = false
 local mapLegOk = false
@@ -270,6 +271,28 @@ local function attributeCaller()
     return modID
 end
 
+--- Per-mod sink name cache: modID -> normalized "<safe>_prints", or false when the id
+--- cannot yield a usable file name. VERIFICATION HARDENING: Java-side FileName.sanitize
+--- already escapes the write (F5), but normalizing here keeps the file name predictable —
+--- ASCII-only (no unicode/logger-charset questions), bounded length (well below Windows
+--- MAX_PATH for <cache>/Logs/<ts>_<name>.txt), and identical across sessions. Two ids that
+--- normalize to the same key share one file (mixed lines, no loss) — accepted, documented.
+---@param modID string
+---@return string|false
+local function sinkNameFor(modID)
+    local cached = sinkNameCache[modID]
+    if cached ~= nil then
+        return cached
+    end
+    local safe = modID:gsub("[^%w%-]", "_")
+    if #safe > 48 then
+        safe = safe:sub(1, 48)
+    end
+    local name = safe ~= "" and (safe .. "_prints") or false
+    sinkNameCache[modID] = name
+    return name
+end
+
 --- Global print replacement (PRINT_HOOK_DESIGN section 6.3). Counter-only flush check here;
 --- the 2s timestamp check lives exclusively in the OnTickEvenPaused flusher (Q6).
 --- PerMod order (section 6.4 builder ruling): attribute -> passthrough-check -> gate ->
@@ -293,7 +316,8 @@ local function hookedPrint(...)
         if not printGatePass() then
             return
         end
-        local sink = modID and (modID .. "_prints") or UNIFIED_SINK_NAME
+        local named = modID and sinkNameFor(modID) or false
+        local sink = named ~= false and named or UNIFIED_SINK_NAME
         appendLine(sink, line)
         if buffers[sink].n >= FLUSH_MAX_LINES then
             flushSink(sink)

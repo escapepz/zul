@@ -123,7 +123,7 @@ Since v1.3.0, ZUL can intercept the global `print()` function and route its outp
 
 - **Disabled**: once sandbox settings load, in-game `print()` behaves exactly as vanilla — everything goes to the console. Prints that occur before settings load (mod load-time, main menu) still go to the unified file, because the mode value is unavailable until then.
 - **Unified (default)**: every intercepted print is buffered and flushed to a single session file: `Zomboid/Logs/<session>_ZUL_Prints.txt`.
-- **Per Mod**: prints are attributed to the source mod via callframe inspection and written to `Zomboid/Logs/<session>_<modID>_prints.txt`.
+- **Per Mod**: prints are attributed to the source mod via callframe inspection and written to `Zomboid/Logs/<session>_<modID>_prints.txt`. The mod ID is normalized for the file name (characters unsafe on Windows/Unix file systems become `_`, length capped), so unusual mod IDs cannot break file creation.
 
 Notes:
 
