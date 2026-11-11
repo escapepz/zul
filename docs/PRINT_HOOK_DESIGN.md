@@ -46,7 +46,7 @@ không throw vào code của mod gọi print.
 | # | Fact | Nguồn |
 |---|---|---|
 | F1 | `debug` lib không tồn tại (`LuaManager.java:96-115,1095`) | [src] |
-| F2 | Chunkname = basename; `getFilenameOfCallframe` trả `prototype.filename` (`:1352,1369,6285-6288`); null khi Java frame | [src] |
+| F2 | **Chunkname vs prototype fields** (CORRECTED in-game run 2, 2026-11-12): `getFilenameOfCallframe` trả `prototype.filename` = `FuncState.currentfullFile` = **FULL PATH** dạng `"media/lua/shared/x.lua"` (separator `/`), KHÔNG phải basename — basename nằm ở `prototype.file` = `currentFile` (:1352); chunkname basename chỉ là arg truyền vào `loadis` (:1369); null khi Java frame (:6285-6288). Bằng chứng: run 2 `callframeOk=false, mapLegOk=true` khi so sánh thẳng với basename; `toString2` verbatim làm `filename:replace("/", File.separator)` + check `contains("\mods\")` — chỉ hợp lệ nếu filename là path. Mọi so sánh/probe phải derive basename (helper `basenameOf` trong hook) | [src verbatim + in-game] |
 | F3 | Callframe APIs KHÔNG gate `Core.debug`, chạy production: `getCurrentCoroutine` (:3711-3714), `getCallframeTop` (:6512), `getCoroutineCallframeStack(c,n)` (:6537-6540) | [src] |
 | F4 | Thread caveat: `getCurrentCoroutine` hardcode `LuaManager.thread` (:3713) → cần self-validate | [src] |
 | F5 | `writeLog(name, logs)` = per-name file: `<cache>/Logs/[ts]_<sanitized-name>.txt`, PrintStream **flush mỗi call**, không ra console.txt, format `[dd-MM-yy HH:mm:ss.SSS] <logs> .` (multi-line đi nguyên xi 1 record), cap 10000 KB recreate mất cũ, `FileName.sanitize` lo ký tự (`LuaManager.java:7744-7747`, `LoggerManager/ZLogger`) | [src] |
