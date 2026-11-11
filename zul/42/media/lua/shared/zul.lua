@@ -137,9 +137,12 @@ function ZUL.loadSandboxOptions(force)
 end
 
 --- Check if a mod should use ZUL sandbox settings
---- @param modName string
+--- @param modName string? nil-safe: returns false when no mod name is given
 --- @return boolean
 function ZUL.shouldApplySandboxSettings(modName)
+    if not modName then
+        return false
+    end
     local lowerName = modName:lower()
 
     -- Always exclude ZUL itself from sandbox settings (case-insensitive)
@@ -283,7 +286,8 @@ local function _log(level, modName, message, context, details, usePrint)
     end
 
     if usePrint then
-        print(fullMessage)
+        ---@diagnostic disable-next-line: undefined-field
+        (ZUL._vanillaPrint or print)(fullMessage)
     else
         ZUL.logImpl(modName, fullMessage)
     end
