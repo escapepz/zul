@@ -193,14 +193,28 @@ local function resolveBasename(basename)
     return false
 end
 
+--- Derive the file basename from a getFilenameOfCallframe return value. VERIFICATION FIX
+--- (in-game run 2, 2026-11-12): the API returns closure.prototype.filename, which is
+--- FuncState.currentfullFile - a "/"-separated path like "media/lua/shared/x.lua" - NOT the
+--- basename chunkname (that lives in prototype.file = FuncState.currentFile). Both the
+--- sawHook comparison and the map-leg probe must use the basename derived here.
+---@param path string?
+---@return string?
+local function basenameOf(path)
+    if not path then
+        return nil
+    end
+    return path:match("([^/\\]+)$") or path
+end
+
 --- Callframe walk for PerMod attribution (PRINT_HOOK_DESIGN section 6.4, Mechanism B).
 --- Walks from top-1 downward, hard cap ATTRIBUTION_MAX_FRAMES examined frames: Java frames
---- (nil filename, F2) and this hook's own frames (chunkname == HOOK_CHUNKNAME) are skipped,
---- the first remaining filename is the caller's file basename. Hook frames mark sawHook for
---- the F4 self-validation: a basename may only be trusted once the walk passed through this
---- hook; a walk that never saw it means the stack does not belong to a hooked print (thread
---- mismatch) and latches attributionBroken. All hook/Java frames within the cap -> nil.
---- Must run inside attributeCaller's pcall - never called directly.
+--- (nil filename, F2) and this hook's own frames (derived basename == HOOK_CHUNKNAME) are
+--- skipped, the first remaining filename's basename is the caller's file. Hook frames mark
+--- sawHook for the F4 self-validation: a basename may only be trusted once the walk passed
+--- through this hook; a walk that never saw it means the stack does not belong to a hooked
+--- print (thread mismatch) and latches attributionBroken. All hook/Java frames within the
+--- cap -> nil. Must run inside attributeCaller's pcall - never called directly.
 ---@return string? modID
 local function attributeWalk()
     local coro = getCurrentCoroutine()
@@ -214,10 +228,11 @@ local function attributeWalk()
         local frame = getCoroutineCallframeStack(coro, i)
         local fname = frame and getFilenameOfCallframe(frame) or nil
         if fname then
-            if fname == HOOK_CHUNKNAME then
+            local base = basenameOf(fname)
+            if base and base:lower() == HOOK_CHUNKNAME then
                 sawHook = true
             else
-                basename = fname
+                basename = base or fname
                 break
             end
         end
@@ -311,8 +326,11 @@ local function flusher()
 end
 
 --- In-world callframe probe (F3/F4): walk the top 3 callframes from getCallframeTop and
---- require at least one Lua frame whose chunkname is HOOK_CHUNKNAME (the probe's own frames
---- qualify). Any mismatch or error -> false, so attribution stays off this session.
+--- require at least one Lua frame whose derived basename (prototype.filename is a full
+--- path - see basenameOf) equals HOOK_CHUNKNAME (the probe's own frames qualify). Any
+--- mismatch or error -> false, so attribution stays off this session. The first non-nil
+--- filename seen is recorded in probeInfo.sampleFrame so the degrade notice can show what
+--- the walk actually received.
 --- pcall-wrapped by probeEnvironment - never called directly.
 ---@return boolean
 local function probeCallframe()
@@ -331,8 +349,14 @@ local function probeCallframe()
     for i = top - 1, last, -1 do
         local frame = getCoroutineCallframeStack(coro, i)
         local fname = frame and getFilenameOfCallframe(frame) or nil
-        if fname == HOOK_CHUNKNAME then
-            return true
+        if fname then
+            if not probeInfo.sampleFrame then
+                probeInfo.sampleFrame = fname
+            end
+            local base = basenameOf(fname)
+            if base and base:lower() == HOOK_CHUNKNAME then
+                return true
+            end
         end
     end
     return false
@@ -358,6 +382,8 @@ local function probeEnvironment()
                 .. tostring(callframeOk)
                 .. ", mapLegOk="
                 .. tostring(mapLegOk)
+                .. ", sample="
+                .. tostring(probeInfo.sampleFrame)
                 .. ") - prints routed to unified file"
         )
     end
