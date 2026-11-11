@@ -2,7 +2,7 @@
 
 -- media/lua/shared/zul2/zul_print_hook.lua
 -- Global print interception -> buffered file logs (ZUL print hook, docs/PRINT_HOOK_DESIGN.md).
--- Modes (sandbox ZUL.PrintHookMode, nil before settings load -> "unified"):
+-- Modes (sandbox ZUL.PrintHookMode; nil = settings not loaded yet -> boot passthrough "off"):
 --   off     = every print passes through vanillaPrint untouched
 --   unified = every print buffers into the "ZUL_Prints" sink, flushed to file by writeLog
 --   permod  = per-mod attribution via callframe walk; degrades to unified on any failure
@@ -147,11 +147,21 @@ local probeInfo = { loadstring = "nil", debug = "nil" }
 -- the flag governs, not the probe count, so a later refresh with the flags still false
 -- cannot repeat it. Emitted via vanillaPrint - never print.
 local degradeNoticeSent = false
+-- Identity bootstrap (ZUL_V2_DESIGN section 3, layer 2): one-shot per session; the flag
+-- governs the WARN only - the mismatch passthrough applies to every print while it lasts.
+local identityWarned = false
 
---- Resolve the active print hook mode; nil before sandbox settings load means "unified".
+--- Resolve the active print hook mode. nil = settings not loaded yet -> boot passthrough:
+--- returns "off" so every pre-settings print (load time, main menu) goes through
+--- vanillaPrint untouched and NOTHING is buffered, in any mode (ZUL_V2_DESIGN section 5.1;
+--- previously nil mapped to "unified" and captured boot prints). After the settings load the
+--- explicit values work as before; a real "off" shares this single code path.
 ---@return string mode
 local function getMode()
     local mode = ZUL.sandboxOptions.printHookMode
+    if mode == nil then
+        return "off"
+    end
     if mode == "off" or mode == "permod" then
         return mode
     end
@@ -308,11 +318,28 @@ end
 
 --- Global print replacement (PRINT_HOOK_DESIGN section 6.3). Counter-only flush check here;
 --- the 2s timestamp check lives exclusively in the OnTickEvenPaused flusher (Q6).
---- PerMod order (section 6.4 builder ruling): attribute -> passthrough-check -> gate ->
---- sink; an attributed excluded mod is NEVER gate-dropped, unattributed lines run the gate
---- into the unified sink. Unified order: gate -> sink.
+--- Order: identity gate (ZUL_V2_DESIGN section 3, layer 2) first, then the mode
+--- passthrough, then PerMod attribute -> passthrough-check -> gate -> sink (section 6.4
+--- builder ruling); an attributed excluded mod is NEVER gate-dropped, unattributed lines run
+--- the gate into the unified sink. Unified order: gate -> sink.
 ---@vararg any
 local function hookedPrint(...)
+    -- Identity bootstrap FIRST, before any work and before the mode branch (ZUL_V2_DESIGN
+    -- section 3, layer 2). A mismatch module (shim shadowed by v1 in forced dual-install)
+    -- may not even have a printHookMode field, so its mode would stay nil/"off" forever and
+    -- a gate below the off-return could never fire; a foreign module may lack sandboxOptions
+    -- entirely, which getMode would index. Only the _VERSION marker is read here. The flag
+    -- governs the WARN; while the mismatch lasts EVERY print goes to the console via
+    -- vanillaPrint and NOTHING is buffered (the v1 module lacks the v2 plumbing).
+    if ZUL._VERSION ~= "2.0.0" then
+        if not identityWarned then
+            identityWarned = true
+            vanillaPrint(
+                '[ZUL] identity mismatch: require("zul") resolved to a non-v2 module — prints routed to console via vanilla behavior'
+            )
+        end
+        return vanillaPrint(...)
+    end
     local mode = getMode()
     if mode == "off" then
         return vanillaPrint(...)
@@ -439,4 +466,34 @@ if firstInstall then
     Events.OnInitWorld.Add(probeEnvironment)
     Events.OnGameStart.Add(probeEnvironment)
     Events.OnServerStarted.Add(probeEnvironment)
+end
+
+-- ===== boot checks (ZUL_V2_DESIGN section 5.3, 10-Q2) =====
+-- Registered OUTSIDE the firstInstall guard on purpose (10-Q2: the WARN must fire in every
+-- mod-list order): in a forced dual-install order [v1, v2] this file runs with firstInstall
+-- false (the stale v1 hook already flagged the shared module), yet print is owned by the
+-- stale v1 hook and the conflict must still be reported. A dedicated plain-local flag keeps
+-- the registration one-per-session.
+local bootChecksRegistered = false
+local conflictWarned = false
+
+--- Conflict check at OnGameBoot (after every shared file has loaded): when the global print
+--- is no longer this file's hook, another mod wrapped print after ZUL - the chain is
+--- preserved (never un-wrapped, no takeover re-wrap), but ZUL's sink may not see all prints.
+--- WARN once, never silently (section 5.3). A wrapper installed BEFORE ZUL stays undetectable.
+local function bootConflictCheck()
+    if conflictWarned then
+        return
+    end
+    if print ~= hookedPrint then
+        conflictWarned = true
+        vanillaPrint(
+            "[ZUL] print() was wrapped by another mod after ZUL — chain preserved, ZUL sink may not see all prints"
+        )
+    end
+end
+
+if not bootChecksRegistered then
+    bootChecksRegistered = true
+    Events.OnGameBoot.Add(bootConflictCheck)
 end
