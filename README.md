@@ -117,6 +117,30 @@ Comma-separated list of mod names to exclude from ZUL sandbox settings.
 - These mods will use their own programmatically set log levels
 - Exclude list takes precedence over Include list
 
+## Print Hook
+
+Since v1.3.0, ZUL can intercept the global `print()` function and route its output to file logs instead of the console. This is controlled by the **Print Hook Mode** sandbox option (`ZUL.PrintHookMode`):
+
+- **Disabled**: `print()` behaves exactly as vanilla — everything goes to the console.
+- **Unified (default)**: every intercepted print is buffered and flushed to a single session file: `Zomboid/Logs/<session>_ZUL_Prints.txt`.
+- **Per Mod**: prints are attributed to the source mod via callframe inspection and written to `Zomboid/Logs/<session>_<modID>_prints.txt`.
+
+Notes:
+
+- Log files are session-scoped: names are stamped with the session's startup timestamp and files land in `Zomboid/Logs/`.
+- In Per Mod mode, prints that cannot be attributed to a mod fall back to the unified file.
+- `ZUL.log()` keeps its normal console output — the hook passes it through.
+- **Lag lever**: raising the Global Log Level to WARN or above silences intercepted prints entirely. Use this against print-spam mods.
+- Mods not managed by ZUL (per the Include/Exclude lists above) have their prints routed back to the vanilla console (passthrough).
+
+### Limitations
+
+- Mods that cache `local print = print` before ZUL loads bypass the hook (load order dependent).
+- Java-side `DebugLog`/logging cannot be intercepted — only Lua `print()` calls are captured.
+- Quitting to desktop from the main menu (or an MP client quitting without saving) may lose the last ≤100 buffered lines.
+- Log files are session-scoped; when a file exceeds 10 MB it is recreated and its old content is lost.
+- In Per Mod mode, mods that share a script basename (e.g. two mods with the same `main.lua`) cannot be told apart, and their prints fall back to the unified file.
+
 ## Advanced Usage
 
 ### Custom Log Implementation

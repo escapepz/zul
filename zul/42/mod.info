@@ -7,5 +7,5 @@ description=A unified logging framework for Project Zomboid mods with multi-leve
 poster=poster.png
 icon=icon.png
 
-modversion=1.2.1
+modversion=1.3.0
 versionMin=42.13.1
