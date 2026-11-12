@@ -251,10 +251,12 @@ local function flushSink(buf)
         rotated = true
         buf.n = buf.n + 1
         buf.lines[buf.n] = ROTATE_MARKER
+        -- (counted for accounting completeness; reset follows)
         buf.bytes = buf.bytes + #ROTATE_MARKER + 1
     end
     local chunk = concat(buf.lines, "\n")
     local ok = pcall(writeLog, buf.name, chunk)
+    -- rotation below is unconditional on failure: the abandoned file ends marker-less by design
     if not ok then
         vanillaPrint(chunk)
     end
@@ -310,7 +312,7 @@ local function resolveBasename(basename)
         local modID = mods:get(i)
         if type(modID) == "string" then
             modID = modID:gsub("^\\", "")
-            for s = 1, 3 do
+            for s = 1, #SUB_FOLDERS do
                 local path = "media/lua/" .. SUB_FOLDERS[s] .. "/" .. basename
                 if getModFileReader(modID, path, false) ~= nil then
                     owners = owners + 1
@@ -408,6 +410,7 @@ local function attributeCaller()
     end
     local ok, modID = pcall(attributeWalk)
     if not ok then
+        -- appendLine cannot throw (pure table ops), so the latch WARN is safe on an error path
         latchAttributionBroken()
         return nil
     end
@@ -433,7 +436,7 @@ local function hookedPrint(...)
         if not identityWarned then
             identityWarned = true
             vanillaPrint(
-                '[ZUL] identity mismatch: require("zul") resolved to a non-v2 module — prints routed to console via vanilla behavior'
+                '[ZUL] identity mismatch: require("zul") resolved to a non-v2 module - prints routed to console via vanilla behavior'
             )
         end
         return vanillaPrint(...)
@@ -586,7 +589,7 @@ local function bootConflictCheck()
     if print ~= hookedPrint then
         conflictWarned = true
         vanillaPrint(
-            "[ZUL] print() was wrapped by another mod after ZUL — chain preserved, ZUL sink may not see all prints"
+            "[ZUL] print() was wrapped by another mod after ZUL - chain preserved, ZUL sink may not see all prints"
         )
     end
 end

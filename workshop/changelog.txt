@@ -1,4 +1,15 @@
 
+v2.0.0
+- new workshop item (mod id zul2), marked incompatible=\zul so the mod selector blocks running it beside ZUL v1 - install zul2 and disable v1, no save migration needed
+- require("zul") compatibility shim: existing ZUL-dependent mods keep working unchanged
+- print hook 3 modes via ZUL.PrintHookMode (Disabled / Unified (Default) / Per Mod), with boot passthrough: prints before sandbox settings load go to the console
+- size-aware rotation for print sinks: ~8MB threshold, capped at 10 files per sink (base, base_2 ... base_10; past the cap the engine recreate applies to the last file)
+- per-mod print file names normalized ASCII-safe and length-capped
+- identity/conflict WARN instead of silent failure: require("zul") resolving to a non-v2 module (forced v1+v2 dual-install via server ini) or another mod wrapping print() after ZUL
+- benchmark scenarios added (zul_test_performance, 4 cases: vanilla baseline / unified / per-mod / per-mod + WARN drop)
+
+https://github.com/escapepz/zul/releases/tag/v2.0.0
+
 v1.3.0
 - add print hook: intercept global print() and route it to file logs instead of the console
 - unified mode (default): all prints buffered and flushed to Zomboid/Logs/<session>_ZUL_Prints.txt

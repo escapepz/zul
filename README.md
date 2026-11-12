@@ -1,11 +1,30 @@
 # ZUL - Zomboid Unified Logging
 
-[![Version](https://img.shields.io/badge/version-1.2.0-blue.svg)](https://github.com/escapepz/zul)
+[![Version](https://img.shields.io/badge/version-2.0.0-blue.svg)](https://github.com/escapepz/zul)
 [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42-orange.svg)](https://projectzomboid.com/)
 [![zread](https://img.shields.io/badge/Ask_Zread-_.svg?style=flat&color=00b0aa&labelColor=000000&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTQuOTYxNTYgMS42MDAxSDIuMjQxNTZDMS44ODgxIDEuNjAwMSAxLjYwMTU2IDEuODg2NjQgMS42MDE1NiAyLjI0MDFWNC45NjAxQzEuNjAxNTYgNS4zMTM1NiAxLjg4ODEgNS42MDAxIDIuMjQxNTYgNS42MDAxSDQuOTYxNTZDNS4zMTUwMiA1LjYwMDEgNS42MDE1NiA1LjMxMzU2IDUuNjAxNTYgNC45NjAxVjIuMjQwMUM1LjYwMTU2IDEuODg2NjQgNS4zMTUwMiAxLjYwMDEgNC45NjE1NiAxLjYwMDFaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00Ljk2MTU2IDEwLjM5OTlIMi4yNDE1NkMxLjg4ODEgMTAuMzk5OSAxLjYwMTU2IDEwLjY4NjQgMS42MDE1NiAxMS4wMzk5VjEzLjc1OTlDMS42MDE1NiAxNC4xMTM0IDEuODg4MSAxNC4zOTk5IDIuMjQxNTYgMTQuMzk5OUg0Ljk2MTU2QzUuMzE1MDIgMTQuMzk5OSA1LjYwMTU2IDE0LjExMzQgNS42MDE1NiAxMy43NTk5VjExLjAzOTlDNS42MDE1NiAxMC42ODY0IDUuMzE1MDIgMTAuMzk5OSA0Ljk2MTU2IDEwLjM5OTlaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik0xMy43NTg0IDEuNjAwMUgxMS4wMzg0QzEwLjY4NSAxLjYwMDEgMTAuMzk4NCAxLjg4NjY0IDEwLjM5ODQgMi4yNDAxVjQuOTYwMUMxMC4zOTg0IDUuMzEzNTYgMTAuNjg1IDUuNjAwMSAxMS4wMzg0IDUuNjAwMUgxMy43NTg0QzE0LjExMTkgNS42MDAxIDE0LjM5ODQgNS4zMTM1NiAxNC4zOTg0IDQuOTYwMVYyLjI0MDFDMTQuMzk4NCAxLjg4NjY0IDE0LjExMTkgMS42MDAxIDEzLjc1ODQgMS42MDAxWiIgZmlsbD0iI2ZmZiIvPgo8cGF0aCBkPSJNNCAxMkwxMiA0TDQgMTJaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00IDEyTDEyIDQiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8L3N2Zz4K&logoColor=ffffff)](https://zread.ai/escapepz/zul)
 [![DeepWiki](https://img.shields.io/badge/DeepWiki-_.svg?style=flat&color=6a0dad&labelColor=000000&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI%2BPHBhdGggZD0iTTEyIDJMMiA3bDEwIDUgMTAtNS0xMC01eiIvPjxwYXRoIGQ9Ik0yIDE3bDEwIDUgMTAtNXBNMiAxMmwxMCA1IDEwLTUiLz48L3N2Zz4%3D&logoColor=ffffff)](https://deepwiki.com/escapepz/zul)
 
 A unified logging framework for Project Zomboid mods with multi-level logging support, child loggers, and configurable sandbox options.
+
+## ZUL 2 (`zul2`) — what changed
+
+**ZUL 2 ships as a new, separate workshop item: mod id `zul2`** (repo folder `zul2/`, version 2.0.0). Its `mod.info` declares `incompatible=\zul`, so the mod selector cannot enable both at once — install zul2, disable v1. **No save migration is needed**: v2 ships a `require("zul")` compatibility shim (`shared/zul.lua` forwarding to the zul2 module), so existing ZUL-dependent mods keep working unchanged.
+
+What v2 changes over the v1 print hook:
+
+- **Boot passthrough**: prints that happen before sandbox settings load (mod load-time, main menu) now go to the console instead of being captured into the unified file.
+- **File rotation**: print sinks rotate size-aware at ~8 MB, capped at 10 files per sink (`<base>` → `<base>_2` ... `<base>_10`; past the cap the last file is kept and the engine recreate applies to it).
+- **Identity/conflict WARN**: if `require("zul")` resolves to a non-v2 module (e.g. a v1+v2 dual-install forced via server ini, bypassing `incompatible=`) or another mod wraps `print()` after ZUL, a one-shot WARN is logged instead of failing silently.
+
+Limitations that remain:
+
+- Structured log files (`<ts>_ZUL.txt`, `<ts>_<modID>.txt`) are still subject to the engine's 10 MB recreate — only the print sinks rotate.
+- Quitting from the main menu (or an MP client quitting without saving) can still lose the last buffered lines (≤100 per sink).
+- A dual-install forced via server ini bypasses `incompatible=` (Java does not enforce it) — the identity WARN is the last layer of protection.
+- Per-mod print file names are normalized ASCII-safe (characters unsafe on Windows/Unix file systems become `_`, length capped).
+
+The rest of this document describes ZUL v1 (`zul`), which still ships unchanged.
 
 ## 📚 Documentation
 

@@ -1,7 +1,7 @@
 # ZUL v2 Design — print hook foundation + production hardening (`zul2`)
 
-> **TRẠNG THÁI: DRAFT — chờ builder check + user approve.** Worktree
-> `<worktree>`, branch `v2-dev` @ a88a495.
+> **TRẠNG THÁI: FINAL — đã implement trên v2-dev (tasks 1-7), chờ in-game verification.** Worktree
+> `<worktree>`, branch `v2-dev`.
 > Nền móng print hook đã implement + verified (design: `docs/PRINT_HOOK_DESIGN.md` — vẫn là
 > base spec cho cơ chế hook). Doc này định nghĩa **v2 như một sản phẩm**: restructure + hardening + ship.
 
@@ -186,6 +186,7 @@ Hiện tại **in-game là gate ACTIVE** cho mọi verification dưới đây:
 | Q3 | Rotation phủ logImpl không? | **Print sinks only** (§5.2 scope); logImpl giữ immediate write; §8 sửa wording; buffered structured logs → B-roadmap |
 | Q4 | `incompatible=` one-directional → v1 companion patch? | **THEIRS — đã trả lời: KHÔNG patch v1.** Dual-enable một hướng qua server ini vẫn khả thi → docs limitation; identity WARN (lớp ngoài guard) là lớp cuối. Planning vẫn verify enforcement direction (expert/$V) để docs chính xác |
 | Q5 | workshop/content prep cho item thứ 2? | **THEIRS — đã trả lời: swap `workshop.id` trong project.json lúc publish v2** (v1 không re-upload). Artifact: zul2 own changelog entry trong `workshop/changelog.txt` (v2.0.0 đầu file); project.json publishing wiring là việc lúc upload |
+| Q6 | Attribution walk ceiling (base spec: 5 examined frames) | **RATIFIED: 12** — run 5 debug đặt caller ở examined 6 (sawHook=true, basename=nil), nên cap 5 bị silent unattribute mỗi print; 12 giữ hard bound (~24 Java calls worst case, opt-in mode) và phủ nested print wrappers |
 
 Precondition cho planning: verify `incompatible=` enforcement direction + `OnGameBoot` timing qua $V
 (hoặc ask-expert round) — cần user cấp path/permission.
