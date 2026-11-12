@@ -1,16 +1,9 @@
 -- @author eScape <https://github.com/escapepz/ZUL>
 
--- media/lua/shared/zul2/zul.lua (Zomboid Unified Logging)
--- A unified logging framework for Project Zomboid mods
--- Features: Multi-level logging, child loggers, sandbox options integration
--- Inspired by pino/winston for Lua/Project Zomboid
-
 local ZUL = {}
 
--- zul2 version marker (consumers read it through the shared/zul.lua compat shim)
 ZUL._VERSION = "2.0.0"
 
--- Log Levels
 ZUL.Level = {
     TRACE = 10,
     DEBUG = 20,
@@ -21,7 +14,6 @@ ZUL.Level = {
     NONE = 100,
 }
 
--- Level names for formatting
 local LevelNames = {
     [10] = "TRACE",
     [20] = "DEBUG",
@@ -31,11 +23,9 @@ local LevelNames = {
     [60] = "FATAL",
 }
 
--- Registry for mod-specific log levels
 ZUL.modLevels = {}
 ZUL.defaultLevel = ZUL.Level.INFO
 
--- Sandbox options cache
 ZUL.sandboxOptions = {
     globalLogLevel = nil,
     printHookMode = nil,
@@ -76,7 +66,6 @@ function ZUL.loadSandboxOptions(force)
     local sandboxVars = SandboxVars
     ---@diagnostic disable-next-line: undefined-field
     if not sandboxVars or not sandboxVars.ZUL then
-        -- Sandbox options not available yet, use defaults
         return
     end
 
@@ -87,9 +76,6 @@ function ZUL.loadSandboxOptions(force)
         return
     end
 
-    -- Load global log level
-    -- Convert sandbox option index to log level
-    -- 1=TRACE, 2=DEBUG, 3=INFO, 4=WARN, 5=ERROR, 6=FATAL
     local levelMap = {
         [1] = ZUL.Level.TRACE,
         [2] = ZUL.Level.DEBUG,
@@ -100,9 +86,6 @@ function ZUL.loadSandboxOptions(force)
     }
     ZUL.sandboxOptions.globalLogLevel = levelMap[globalLevel] or ZUL.Level.INFO
 
-    -- Load print hook mode
-    -- Convert sandbox option index to mode name
-    -- 1=off (Disabled), 2=unified (Unified), 3=permod (Per Mod)
     local printHookModeMap = {
         [1] = "off",
         [2] = "unified",
@@ -112,24 +95,22 @@ function ZUL.loadSandboxOptions(force)
     local printHookMode = sandboxVars.ZUL.PrintHookMode
     ZUL.sandboxOptions.printHookMode = printHookModeMap[printHookMode] or "unified"
 
-    -- Parse include mods list (keys are stored lowercase for case-insensitive lookup)
     ---@diagnostic disable-next-line: undefined-field
     local includeMods = sandboxVars.ZUL.IncludeMods or ""
     if includeMods and includeMods ~= "" then
         for modName in string.gmatch(includeMods, "([^,]+)") do
-            local trimmed = modName:match("^%s*(.-)%s*$") -- Trim whitespace
+            local trimmed = modName:match("^%s*(.-)%s*$")
             if trimmed ~= "" then
                 ZUL.sandboxOptions.includeMods[trimmed:lower()] = true
             end
         end
     end
 
-    -- Parse exclude mods list (keys are stored lowercase for case-insensitive lookup)
     ---@diagnostic disable-next-line: undefined-field
     local excludeMods = sandboxVars.ZUL.ExcludeMods or ""
     if excludeMods and excludeMods ~= "" then
         for modName in string.gmatch(excludeMods, "([^,]+)") do
-            local trimmed = modName:match("^%s*(.-)%s*$") -- Trim whitespace
+            local trimmed = modName:match("^%s*(.-)%s*$")
             if trimmed ~= "" then
                 ZUL.sandboxOptions.excludeMods[trimmed:lower()] = true
             end
@@ -148,17 +129,14 @@ function ZUL.shouldApplySandboxSettings(modName)
     end
     local lowerName = modName:lower()
 
-    -- Always exclude ZUL itself from sandbox settings (case-insensitive)
     if lowerName == "zul" then
         return false
     end
 
-    -- If mod is in exclude list, don't apply settings (keys are stored lowercase)
     if ZUL.sandboxOptions.excludeMods[lowerName] then
         return false
     end
 
-    -- If include list is empty, apply to all (except excluded)
     local hasIncludeList = false
     for _ in pairs(ZUL.sandboxOptions.includeMods) do
         hasIncludeList = true
@@ -169,7 +147,6 @@ function ZUL.shouldApplySandboxSettings(modName)
         return true
     end
 
-    -- If include list exists, only apply to mods in the list (keys are stored lowercase)
     return ZUL.sandboxOptions.includeMods[lowerName] == true
 end
 
@@ -184,16 +161,11 @@ end
 --- @param modName string
 --- @return number
 function ZUL.getEffectiveLevel(modName)
-    -- Check if mod has a specific level set
     if ZUL.modLevels[modName] then
         return ZUL.modLevels[modName]
     end
 
-    -- Sandbox settings are managed by ZUL_Init.lua lifecycle events.
-    -- If not loaded yet, we fall through to ZUL.defaultLevel.
-
     ---@diagnostic disable-next-line: unnecessary-if
-    -- Apply sandbox settings if applicable
     if ZUL.shouldApplySandboxSettings(modName) and ZUL.sandboxOptions.globalLogLevel then
         return ZUL.sandboxOptions.globalLogLevel
     end
@@ -210,7 +182,6 @@ function ZUL.isLoggingEnabled(modName, level)
     return level >= ZUL.getEffectiveLevel(modName)
 end
 
--- Internal helper to get side identification
 local function getSide()
     if isServer() then
         return "[SERVER]"
@@ -236,7 +207,7 @@ function ZUL.serialize(val)
         local kStr = type(k) == "string" and k or "[" .. tostring(k) .. "]"
         local vStr
         if type(v) == "table" then
-            vStr = "{...}" -- Shallow for now to prevent infinite loops/too long logs
+            vStr = "{...}"
         else
             vStr = tostring(v)
         end
@@ -245,13 +216,6 @@ function ZUL.serialize(val)
     return "{" .. table.concat(parts, ", ") .. "}"
 end
 
---- Internal logger engine
---- @param level number
---- @param modName string
---- @param message string | table
---- @param context any
---- @param details any
---- @param usePrint boolean If true, use print() instead of ZUL.logImpl
 local function _log(level, modName, message, context, details, usePrint)
     if not ZUL.isLoggingEnabled(modName, level) then
         return
@@ -261,10 +225,8 @@ local function _log(level, modName, message, context, details, usePrint)
     local levelName = LevelNames[level] or "LOG"
     local fullMessage
 
-    -- Handle table as first message (structured log attempt)
     if type(message) == "table" then
         fullMessage = string.format("%s [%s] %s", side, levelName, ZUL.serialize(message))
-        -- Handle 4-param signature: action, phase, details
     elseif details then
         fullMessage = string.format(
             "%s [%s] [%s:%s] %s",
@@ -274,7 +236,6 @@ local function _log(level, modName, message, context, details, usePrint)
             context,
             ZUL.serialize(details)
         )
-        -- Handle 3-param signature: message with context
     elseif context then
         if type(context) == "table" then
             fullMessage =
@@ -283,7 +244,6 @@ local function _log(level, modName, message, context, details, usePrint)
             fullMessage =
                 string.format("%s [%s] %s %s", side, levelName, message, tostring(context))
         end
-        -- Handle 2-param signature: simple message
     else
         fullMessage = string.format("%s [%s] %s", side, levelName, tostring(message))
     end
@@ -295,8 +255,6 @@ local function _log(level, modName, message, context, details, usePrint)
         ZUL.logImpl(modName, fullMessage)
     end
 end
-
--- Level-specific Shorthands
 
 function ZUL.trace(modName, message, context, details)
     _log(ZUL.Level.TRACE, modName, message, context, details, false)
@@ -327,8 +285,6 @@ end
 function ZUL.log(modName, message, context, details)
     _log(ZUL.Level.INFO, modName, message, context, details, true)
 end
-
--- Child Logger Factory (Pino-style)
 
 --- Create a child logger for a specific mod
 --- @param modName string
@@ -379,5 +335,4 @@ function ZUL.new(modName)
     return child
 end
 
--- ZUL module loaded
 return ZUL

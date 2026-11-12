@@ -1,25 +1,18 @@
 -- @author eScape <https://github.com/escapepz/ZUL>
 
--- media/lua/shared/zul2/zul_init.lua
--- Initialization script for ZUL framework
--- Loads sandbox options on game start
-
 local ZUL = require("zul")
 
 local function initializeZUL(force)
     local sandbox = ZUL.sandboxOptions
     local wasLoaded = sandbox.loaded
 
-    -- Attempt loading
     ZUL.loadSandboxOptions(force)
 
     local isLoaded = sandbox.loaded
     local logger = ZUL.new("ZUL")
-    -- We use TRACE here to ensure these internal lifecycle logs are always visible during debug/init
     logger:setLevel("TRACE")
 
     ---@diagnostic disable-next-line: unnecessary-if
-    -- Case 1: First time we successfully bound settings
     if not wasLoaded and isLoaded then
         ZUL._initLogged = true
         logger:info("ZUL Framework initialized with sandbox settings")
@@ -32,30 +25,21 @@ local function initializeZUL(force)
         if includeCount > 0 then
             logger:debug("Filtering enabled for " .. includeCount .. " mods")
         end
-
-        -- Case 2: We were already loaded, and we just forced an update (Server Sync)
     elseif wasLoaded and isLoaded and force then
         logger:trace("ZUL sandbox settings refreshed (Server Sync)")
-        -- We don't log the full config again to keep logs clean,
-        -- but the internal state is now updated with server values.
 
-        -- Case 3: Still waiting for SandboxVars to exist
         ---@diagnostic disable-next-line: unnecessary-if
     elseif not isLoaded then
         logger:trace("ZUL searching for SandboxVars...")
     end
 end
 
--- Primary initialization path
--- Best effort, usually too early but handles specialized environments.
 Events.OnGameBoot.Add(function()
     initializeZUL()
 end)
--- Primary load point where sandbox settings become available.
 Events.OnInitGlobalModData.Add(function()
     initializeZUL(true)
 end)
--- Final safety check during world generation.
 Events.OnInitWorld.Add(function()
     initializeZUL(true)
 end)
