@@ -28,7 +28,7 @@ Limitations that remain:
 
 Benchmark numbers for zul2 are pending (in-game `ZUL_StartPrintBenchmark()` console runs).
 
-The rest of this document describes ZUL v1 (`zul`), which still ships unchanged.
+The rest of this document describes ZUL v1, which still ships unchanged (source snapshot: branch `v1`).
 
 ## 📚 Documentation
 

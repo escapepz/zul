@@ -8,13 +8,6 @@
     },
     "excludes": ["zul_test", "zul_test_guardrails", "zul_test_performance"],
     "mods": {
-        "zul": {
-            "author": "escapepz",
-            "name": "ZUL - Zomboid Unified Logging",
-            "description": "A unified logging framework for Project Zomboid mods with multi-level logging support, child loggers, and configurable sandbox options.",
-            "modversion": "1.3.0",
-            "versionMin": "42.13.1"
-        },
         "zul2": {
             "author": "escapepz",
             "name": "zul2",
