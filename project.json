@@ -16,9 +16,11 @@
             "versionMin": "42.13.1"
         },
         "zul2": {
+            "author": "escapepz",
             "name": "zul2",
             "description": "",
-            "modversion": "2.0.0"
+            "modversion": "2.0.0",
+            "versionMin": "42.13.1"
         },
         "zul_test": {
             "name": "zul_test",

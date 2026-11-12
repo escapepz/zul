@@ -1,4 +1,4 @@
 {
-    "name": "ZUL - Zomboid Unified Logging",
-    "description": "A unified logging framework for Project Zomboid mods with multi-level logging support (TRACE, DEBUG, INFO, WARN, ERROR, FATAL), child loggers, and configurable sandbox options."
+    "name": "ZUL 2 - Zomboid Unified Logging",
+    "description": "A unified logging framework for Project Zomboid mods with multi-level logging support, child loggers, and configurable sandbox options. v2 adds a global print() hook that captures Lua print output into unified or per-mod log files."
 }

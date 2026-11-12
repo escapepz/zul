@@ -46,7 +46,7 @@ else
     vanillaPrint = ZUL._vanillaPrint
 end
 
--- ===== pure core (no Java globals — testkit-specifiable) =====
+-- ===== pure core (no Java globals - testkit-specifiable) =====
 -- Helpers in this section take their inputs as parameters and never call a Java global:
 -- structural prep for the deferred v2 testkit (ZUL_V2_DESIGN section 4). Their private
 -- state (scratch, buffers, sinkNameCache) lives directly above them.
@@ -128,10 +128,10 @@ end
 
 --- Per-mod sink BASE cache: modID -> normalized "<safe>_prints", or false when the id
 --- cannot yield a usable file name. VERIFICATION HARDENING: Java-side FileName.sanitize
---- already escapes the write (F5), but normalizing here keeps the file name predictable —
+--- already escapes the write (F5), but normalizing here keeps the file name predictable -
 --- ASCII-only (no unicode/logger-charset questions), bounded length (well below Windows
 --- MAX_PATH for <cache>/Logs/<ts>_<name>.txt), and identical across sessions. Two ids that
---- normalize to the same key share one file (mixed lines, no loss) — accepted, documented.
+--- normalize to the same key share one file (mixed lines, no loss) - accepted, documented.
 ---@param modID string
 ---@return string|false
 local function sinkNameFor(modID)

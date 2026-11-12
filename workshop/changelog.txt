@@ -6,7 +6,7 @@ v2.0.0
 - size-aware rotation for print sinks: ~8MB threshold, capped at 10 files per sink (base, base_2 ... base_10; past the cap the engine recreate applies to the last file)
 - per-mod print file names normalized ASCII-safe and length-capped
 - identity/conflict WARN instead of silent failure: require("zul") resolving to a non-v2 module (forced v1+v2 dual-install via server ini) or another mod wrapping print() after ZUL
-- benchmark scenarios added (zul_test_performance, 4 cases: vanilla baseline / unified / per-mod / per-mod + WARN drop)
+- in-game benchmark harness for the print hook (dev tooling)
 
 https://github.com/escapepz/zul/releases/tag/v2.0.0
 
