@@ -2,11 +2,18 @@
 
 -- zul_test_print_hook.lua
 -- Scenario: Global print hook capture (load-time, runtime, bypass demo, format fidelity)
--- Expected: Every [zul_test] line is captured by ZUL's print hook and flushed by its
--- OnTickEvenPaused flusher (~every 2s) into the sink's writeLog log file: the unified
--- "ZUL_Prints" sink, or the per-mod "zul_test_prints" sink in permod mode. With
--- PrintHookMode off, or with ZUL absent (hook never installs), the same lines go to the
--- console log instead.
+-- Expected (zul2 boot passthrough): the load-time lines (the top-level print below and the
+-- bypass demo, both during shared/ file load) run while ZUL's settings are not yet loaded,
+-- so the hook passes them through to the CONSOLE log and buffers nothing. The runtime
+-- lines (inside the OnInitGlobalModData handler, settings loaded by then) are captured by
+-- ZUL's print hook and flushed by its OnTickEvenPaused flusher (~every 2s) into the sink's
+-- writeLog log file: the unified "ZUL_Prints" sink, or the per-mod "zul_test_prints" sink
+-- in permod mode. With PrintHookMode off, or with ZUL absent (hook never installs), the
+-- runtime lines go to the console log instead.
+-- NOTE (honesty): the load-time expectations above are design-derived (zul2 boot
+-- passthrough, ZUL_V2_DESIGN sections 5.1/10-Q1). In-game runs 1-6 verified the OLD build,
+-- where the load-time print was captured into the unified file; these new expectations
+-- await in-game re-verification after the v2 branch completes.
 
 -- BYPASS DEMO capture (documented hook limitation): `local print = print` snapshots
 -- whatever `print` holds at the moment this line executes, so a capture taken BEFORE
@@ -29,11 +36,15 @@ if not hasZUL or type(ZUL) ~= "table" then
     return
 end
 
--- (a) Load-time capture: runs during shared/ file load, before any event fires.
+-- (a) Load-time capture: runs during shared/ file load, before any event fires. Under
+-- zul2 boot passthrough (settings not loaded yet) this line lands in the CONSOLE log,
+-- not the sink.
 print("[zul_test] load-time print (global print during shared/ file load)")
 
 -- (c) Bypass demo call: capturedPrint holds whatever the snapshot above took; with the
--- intended load order that IS the hook, so this line lands in the sink like the rest.
+-- intended load order that IS the hook, but at load time the hook passes through to the
+-- CONSOLE log (boot passthrough), so this line lands in the console like the other
+-- load-time lines.
 capturedPrint("[zul_test] bypass demo via captured local print (captured after hook install)")
 
 -- (b) + (d) Runtime capture and format fidelity, registered like zul_test_shared.lua.
