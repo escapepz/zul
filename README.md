@@ -13,6 +13,7 @@ A unified logging framework for Project Zomboid mods with multi-level logging su
 
 What v2 changes over the v1 print hook:
 
+- **Print-hook modes unchanged**: v2 keeps the same 3 modes via the `ZUL.PrintHookMode` sandbox option — Disabled / Unified (Default) / Per Mod (per-mode details in the Print Hook section below).
 - **Boot passthrough**: prints that happen before sandbox settings load (mod load-time, main menu) now go to the console instead of being captured into the unified file.
 - **File rotation**: print sinks rotate size-aware at ~8 MB, capped at 10 files per sink (`<base>` → `<base>_2` ... `<base>_10`; past the cap the last file is kept and the engine recreate applies to it).
 - **Identity/conflict WARN**: if `require("zul")` resolves to a non-v2 module (e.g. a v1+v2 dual-install forced via server ini, bypassing `incompatible=`) or another mod wraps `print()` after ZUL, a one-shot WARN is logged instead of failing silently.
@@ -22,7 +23,8 @@ Limitations that remain:
 - Structured log files (`<ts>_ZUL.txt`, `<ts>_<modID>.txt`) are still subject to the engine's 10 MB recreate — only the print sinks rotate.
 - Quitting from the main menu (or an MP client quitting without saving) can still lose the last buffered lines (≤100 per sink).
 - A dual-install forced via server ini bypasses `incompatible=` (Java does not enforce it) — the identity WARN is the last layer of protection.
-- Per-mod print file names are normalized ASCII-safe (characters unsafe on Windows/Unix file systems become `_`, length capped).
+- A print wrapper installed **before** ZUL loads cannot be detected (the conflict WARN only fires for wrappers installed after ZUL); the chain is preserved — ZUL's saved vanilla `print` reference is that wrapper.
+- Per-mod print file names are normalized ASCII-safe (characters unsafe on Windows/Unix file systems become `_`, length capped) — implemented, but not yet exercised in-game with real weird-character mod ids.
 
 The rest of this document describes ZUL v1 (`zul`), which still ships unchanged.
 
