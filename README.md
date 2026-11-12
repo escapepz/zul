@@ -26,6 +26,8 @@ Limitations that remain:
 - A print wrapper installed **before** ZUL loads cannot be detected (the conflict WARN only fires for wrappers installed after ZUL); the chain is preserved — ZUL's saved vanilla `print` reference is that wrapper.
 - Per-mod print file names are normalized ASCII-safe (characters unsafe on Windows/Unix file systems become `_`, length capped) — implemented, but not yet exercised in-game with real weird-character mod ids.
 
+Benchmark numbers for zul2 are pending (in-game `ZUL_StartPrintBenchmark()` console runs).
+
 The rest of this document describes ZUL v1 (`zul`), which still ships unchanged.
 
 ## 📚 Documentation
