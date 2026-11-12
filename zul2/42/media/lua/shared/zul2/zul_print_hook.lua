@@ -7,7 +7,9 @@
 --   unified = every print buffers into the "ZUL_Prints" sink, flushed to file by writeLog
 --   permod  = per-mod attribution via callframe walk; degrades to unified on any failure
 -- Contract: never throws into the caller, never calls print itself; all output goes through
--- per-sink buffers flushed via writeLog, degrading to vanillaPrint on flush failure.
+-- per-sink buffers flushed via writeLog, degrading to vanillaPrint on flush failure. Sinks
+-- rotate size-aware below the engine's >10000KB recreate (ZUL_V2_DESIGN section 5.2): 8MB
+-- threshold, base -> base_2..base_10, the last file kept forever past the cap.
 
 local ZUL = require("zul")
 if not ZUL then
@@ -51,7 +53,14 @@ end
 
 -- Reused format scratch: private, wiped before use, never stored or sent
 local scratch = {}
--- Per-sink buffers (sinkName -> { n, lines }), reused in place via wipe after flush
+---@class ZulSinkBuffer rotation state for one sink, keyed by its BASE name
+---@field base string sink BASE name ("ZUL_Prints" or "<modID>_prints") - the buffers map key
+---@field seq integer current rotation seq (1 = the plain base name, N = "base_N")
+---@field name string CURRENT sink file name (cached; recomputed only when seq advances)
+---@field n integer buffered line count
+---@field lines string[] pending lines, indexed 1..n
+---@field bytes number running on-disk size approximation (lines + per-flush padding)
+-- Per-sink buffers, reused in place via wipe after flush
 local buffers = {}
 -- Per-mod sink name cache (consumed by sinkNameFor below)
 local sinkNameCache = {}
@@ -69,17 +78,38 @@ local function formatArgs(...)
     return concat(scratch, "\t")
 end
 
---- Append one formatted line to a sink's buffer (counter append, never #t).
----@param sinkName string
+--- Append one formatted line to a sink's buffer (counter append, never #t). Buffers are
+--- keyed by sink BASE name and each record carries its rotation state, so the hot path
+--- neither allocates nor builds a sink name: the CURRENT file name lives cached on the
+--- record (buf.name) and is recomputed by sinkNameOf only when a rotation advances seq.
+--- This is the single resolution point for "which buffer gets this line" - the unified
+--- and per-mod callers both pass their BASE and share everything below it.
+---@param base string
 ---@param line string
-local function appendLine(sinkName, line)
-    local buf = buffers[sinkName]
+---@return ZulSinkBuffer buf
+local function appendLine(base, line)
+    local buf = buffers[base]
     if not buf then
-        buf = { n = 0, lines = {} }
-        buffers[sinkName] = buf
+        buf = { base = base, seq = 1, name = base, n = 0, lines = {}, bytes = 0 }
+        buffers[base] = buf
     end
     buf.n = buf.n + 1
     buf.lines[buf.n] = line
+    buf.bytes = buf.bytes + #line + 1
+    return buf
+end
+
+--- Current sink FILE name from a buffer's rotation state: the plain base at seq 1,
+--- "base_seq" from seq 2 on (ZUL_V2_DESIGN section 5.2; a numeric suffix passes
+--- FileName.sanitize untouched). Only called at rotation time - the result is cached on
+--- buf.name so appends and ordinary flushes never build the string.
+---@param buf ZulSinkBuffer
+---@return string
+local function sinkNameOf(buf)
+    if buf.seq == 1 then
+        return buf.base
+    end
+    return buf.base .. "_" .. buf.seq
 end
 
 --- Derive the file basename from a getFilenameOfCallframe return value. VERIFICATION FIX
@@ -96,7 +126,7 @@ local function basenameOf(path)
     return path:match("([^/\\]+)$") or path
 end
 
---- Per-mod sink name cache: modID -> normalized "<safe>_prints", or false when the id
+--- Per-mod sink BASE cache: modID -> normalized "<safe>_prints", or false when the id
 --- cannot yield a usable file name. VERIFICATION HARDENING: Java-side FileName.sanitize
 --- already escapes the write (F5), but normalizing here keeps the file name predictable —
 --- ASCII-only (no unicode/logger-charset questions), bounded length (well below Windows
@@ -123,7 +153,26 @@ end
 local FLUSH_MAX_LINES = 100
 local FLUSH_INTERVAL_MS = 2000
 local HOOK_CHUNKNAME = "zul_print_hook.lua"
-local UNIFIED_SINK_NAME = "ZUL_Prints"
+-- UNIFIED_SINK_BASE is the BASE name of the unified sink; its CURRENT file name is the
+-- plain base at seq 1 and "base_seq" after each rotation. The rotation seq is state on
+-- the unified BUFFER record itself (appendLine/sinkNameOf) - deliberately no separate
+-- unifiedSeq global, so unified and per-mod sinks share one identical mechanism.
+local UNIFIED_SINK_BASE = "ZUL_Prints"
+-- Size-aware rotation (ZUL_V2_DESIGN section 5.2, expert hardening round 4): the engine's
+-- ZLogger recreates (wipes) a logger file above 10000 KB, so ZUL rotates proactively. The
+-- 8MB threshold leaves headroom to that 10.24MB cap even with one full flush cycle of
+-- overshoot; MAX_ROTATIONS bounds the open PrintStreams per sink name (descriptor
+-- exhaustion on long dedicated runs) - past it the final file is kept forever and the
+-- engine recreate applies to it (accepted limitation). buf.bytes is a RUNNING
+-- approximation of the current sink file's on-disk size: appendLine feeds it
+-- (#line + 1 per line) and FLUSH_PAD_BYTES covers the logger's per writeLog-call overhead
+-- (timestamp prefix + " ." + "\r\n" ~26-30B). #str counts UTF-16 units while the disk
+-- stores UTF-8 - per expert analysis the padding plus the lowered threshold already
+-- compensate; do not add more.
+local ROTATE_BYTES = 8000000
+local MAX_ROTATIONS = 10
+local ROTATE_MARKER = "--- rotated: size limit ---"
+local FLUSH_PAD_BYTES = 32
 -- PerMod attribution (PRINT_HOOK_DESIGN section 6.4)
 -- Cap = EXAMINED frames (hook + Java frames included). VERIFICATION RUN 5 (2026-11-12):
 -- the real print stack puts the caller at examined 6 (walk debug: sawHook=true,
@@ -177,31 +226,57 @@ local function printGatePass()
     return ZUL.Level.INFO >= (ZUL.sandboxOptions.globalLogLevel or ZUL.defaultLevel)
 end
 
---- Flush one sink's buffer as a single multi-line writeLog call. writeLog runs in pcall;
---- on failure the chunk degrades to vanillaPrint once, then the buffer is wiped and the
---- counter reset either way (PRINT_HOOK_DESIGN section 6.3/Q7).
----@param sinkName string
-local function flushSink(sinkName)
-    local buf = buffers[sinkName]
-    if not buf or buf.n == 0 then
+--- Flush one sink's buffer as a single multi-line writeLog call, with size-aware rotation
+--- (ZUL_V2_DESIGN section 5.2). buf.bytes approximates the CURRENT sink file's on-disk
+--- size, so it is NOT reset by ordinary flushes - it accumulates across them (lines plus
+--- the per-call padding) and only a rotation restarts it at 0 for the new empty file.
+--- Rotation: BEFORE writing, at bytes >= ROTATE_BYTES the boundary marker is appended as
+--- the LAST line, the whole chunk (marker included) is flushed to the CURRENT sink name,
+--- and only then the seq advances: seq < MAX_ROTATIONS renames to base_seq; seq >=
+--- MAX_ROTATIONS keeps the same sink forever (the engine recreate applies to it; bytes
+--- still restarts, so the marker fires once per full cycle, not per flush). writeLog runs
+--- in pcall; on failure the chunk degrades to vanillaPrint once and the lines are dropped
+--- either way (PRINT_HOOK_DESIGN section 6.3/Q7) - the byte accounting stays conservative
+--- (the failed call still pays the pad: over-counting only rotates earlier).
+---@param buf ZulSinkBuffer
+local function flushSink(buf)
+    if buf.n == 0 then
         return
     end
+    local rotated = false
+    if buf.bytes >= ROTATE_BYTES then
+        rotated = true
+        buf.n = buf.n + 1
+        buf.lines[buf.n] = ROTATE_MARKER
+        buf.bytes = buf.bytes + #ROTATE_MARKER + 1
+    end
     local chunk = concat(buf.lines, "\n")
-    local ok = pcall(writeLog, sinkName, chunk)
-    if ok then
-        wipe(buf.lines)
-        buf.n = 0
-    else
+    local ok = pcall(writeLog, buf.name, chunk)
+    if not ok then
         vanillaPrint(chunk)
-        wipe(buf.lines)
-        buf.n = 0
+    end
+    wipe(buf.lines)
+    buf.n = 0
+    if rotated then
+        -- The just-written call belongs to the abandoned file, so the counter starts clean
+        -- on the current one. Past the cap the name stays - each full cycle appends one
+        -- boundary marker to the final file, which the engine recreates above its cap.
+        buf.bytes = 0
+        if buf.seq < MAX_ROTATIONS then
+            buf.seq = buf.seq + 1
+            buf.name = sinkNameOf(buf)
+        end
+    else
+        buf.bytes = buf.bytes + FLUSH_PAD_BYTES
     end
 end
 
---- Flush every sink buffer. pairs(buffers) runs ONLY here (flusher/OnSave) - never per print.
+--- Flush every sink buffer. pairs(buffers) runs ONLY here (flusher/OnSave) - never per
+--- print. Keys are stable BASE names, so rotated sinks stay in the map and keep flushing
+--- to their current file (buf.name).
 local function flushAll()
-    for sinkName in pairs(buffers) do
-        flushSink(sinkName)
+    for _, buf in pairs(buffers) do
+        flushSink(buf)
     end
 end
 
@@ -357,19 +432,19 @@ local function hookedPrint(...)
             return
         end
         local named = modID and sinkNameFor(modID) or false
-        local sink = named ~= false and named or UNIFIED_SINK_NAME
-        appendLine(sink, line)
-        if buffers[sink].n >= FLUSH_MAX_LINES then
-            flushSink(sink)
+        local base = named ~= false and named or UNIFIED_SINK_BASE
+        local buf = appendLine(base, line)
+        if buf.n >= FLUSH_MAX_LINES then
+            flushSink(buf)
         end
         return
     end
     if not printGatePass() then
         return
     end
-    appendLine(UNIFIED_SINK_NAME, line)
-    if buffers[UNIFIED_SINK_NAME].n >= FLUSH_MAX_LINES then
-        flushSink(UNIFIED_SINK_NAME)
+    local buf = appendLine(UNIFIED_SINK_BASE, line)
+    if buf.n >= FLUSH_MAX_LINES then
+        flushSink(buf)
     end
 end
 
