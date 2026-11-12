@@ -1,7 +1,7 @@
 
 v1.2.2
+- one-time notice: ZUL 2 is available on the Workshop (mod id: zul2) - consider migrating
 - revert the mod.info name and desc
-- 
 
 v1.2.1
 - add support for 42.15.0
