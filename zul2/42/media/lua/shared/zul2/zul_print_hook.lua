@@ -187,6 +187,9 @@ local nextFlushMs = 0
 -- PerMod attribution state (PRINT_HOOK_DESIGN section 6.4): basenameCache maps
 -- basename -> modID|false (false = resolved: no attribution; absent key = not probed yet)
 local attributionBroken = false
+-- One-shot guard for the latch WARN (spec 5.4): the buffered notice fires on the latch
+-- transition only; the flag guards re-entry even though the latch itself never resets.
+local brokenLatchWarned = false
 local basenameCache = {}
 -- Phase 0 probe results (probeInfo informational; callframeOk/mapLegOk gate the PerMod path)
 local callframeOk = false
@@ -328,6 +331,26 @@ local function resolveBasename(basename)
     return false
 end
 
+--- Latch PerMod attribution broken for the rest of the session and emit the ONE-SHOT latch
+--- WARN through the unified sink itself (spec 5.4, deferred minor #5): an admin in PerMod
+--- mode must not see prints fall to unified silently, so the notice is a buffered line in
+--- the SAME file the prints went to (it participates in rotation accounting like any line)
+--- rather than a console print - the probe-time degrade notice in probeEnvironment already
+--- covers the pre-attribution path. Shared by both latch sites (walk not-sawHook, walk
+--- pcall error) and called only on those paths, so the hot per-print path pays nothing.
+--- brokenLatchWarned one-shots the notice against re-entry even though the latch itself
+--- never resets; appendLine is pure table ops (lazy record + byte count) and cannot throw.
+local function latchAttributionBroken()
+    attributionBroken = true
+    if not brokenLatchWarned then
+        brokenLatchWarned = true
+        appendLine(
+            UNIFIED_SINK_BASE,
+            "[ZUL] per-mod attribution broken mid-session - prints routed to unified file"
+        )
+    end
+end
+
 --- Callframe walk for PerMod attribution (PRINT_HOOK_DESIGN section 6.4, Mechanism B).
 --- Walks from top-1 downward, hard cap ATTRIBUTION_MAX_FRAMES examined frames: Java frames
 --- (nil filename, F2) and this hook's own frames (derived basename == HOOK_CHUNKNAME) are
@@ -360,7 +383,7 @@ local function attributeWalk()
         i = i - 1
     end
     if not sawHook then
-        attributionBroken = true
+        latchAttributionBroken()
         return nil
     end
     if not basename then
@@ -385,7 +408,7 @@ local function attributeCaller()
     end
     local ok, modID = pcall(attributeWalk)
     if not ok then
-        attributionBroken = true
+        latchAttributionBroken()
         return nil
     end
     return modID
