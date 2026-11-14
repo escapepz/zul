@@ -10,7 +10,7 @@
 -- to the real print so pzspec output stays visible, and record every call.
 local realPrint = print
 _G.__console = {}
-_G.print = function(...)
+_G.__print_capture = function(...)
     local n = select("#", ...)
     local parts = {}
     for i = 1, n do
@@ -19,6 +19,7 @@ _G.print = function(...)
     table.insert(_G.__console, table.concat(parts, "\t"))
     return realPrint(...)
 end
+_G.print = _G.__print_capture
 
 -- ---- writeLog with fail switch --------------------------------------------
 -- Overrides the core stub so specs can simulate sink failure: hookedPrint

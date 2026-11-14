@@ -19,8 +19,8 @@ do
         io.stderr:write(
             "pz_lua_testkit not found at "
                 .. testkit
-                .. "\nset PZ_TESTKIT to the testkit checkout (until the env-scheme"
-                .. " branch merges, point it at .worktrees/env-scheme-run-config)\n"
+                .. "\nset PZ_TESTKIT to the testkit checkout (pinned branch:"
+                .. " overnight/phase3, point it at .worktrees/overnight-phase3)\n"
         )
         os.exit(2)
     end
@@ -29,9 +29,9 @@ do
 end
 
 local cfg = {
+    mod = HERE .. "/../zul2",
     stub_packs = { "java" },
     stubs = { HERE .. "/stubs" },
-    lua_path = { HERE .. "/../zul2/42/media/lua/shared/?.lua" },
     specs = { HERE .. "/specs" },
 }
 for _, a in ipairs(arg) do
