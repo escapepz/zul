@@ -2,15 +2,17 @@
 -- dispatch, buffering/flush/rotation, per-mod attribution (Mechanism B) and
 -- the boot conflict check.
 --
--- Sequencing constraints (module locals, no reset API):
---   * attribution latch and the degrade notice are one-shot per process, so
---     the latch suite must run last among permod suites and the probe suite
---     consumes the notice exactly once;
---   * basenameCache/sinkNameCache persist, so each permod test uses a distinct
---     caller basename.
+-- Mod mode (reset_per_test): the runner wipes the contract-require cache and
+-- clears all Events listeners before EVERY test, so module state is fresh per
+-- test — buffers, the attribution latch, the degrade notice and the
+-- basename/sink caches never carry over. Nothing re-executes automatically:
+-- before_each restores the pristine console-capture print BEFORE re-requiring
+-- the hook (it captures print at require time), so each test's fresh module
+-- wraps print exactly once (chain depth 1) around the capture.
 
-local ZUL = require("zul")
-require("zul2/zul_print_hook")
+-- Re-captured in before_each: mod mode wipes the contract-require cache per
+-- test, so a file-top capture would go stale after the first reset.
+local ZUL
 
 local function setSandbox(mode, globalLevel)
     ZUL.sandboxOptions.printHookMode = mode
@@ -67,15 +69,20 @@ end
 
 describe("zul print hook", function()
     before_each(function()
-        -- leftover buffers persist across suites (module state, no reset API):
-        -- flush them first so the wipes below start from a clean slate
-        Events.OnSave._fire()
+        -- Fresh module per test: re-capture ZUL first (fresh instance shared
+        -- with the hook's internal require("zul") via the cache), restore the
+        -- pristine console-capture print BEFORE the hook re-require, reset
+        -- state, then re-require the hook LAST so it wraps the pristine
+        -- capture exactly once (chain depth 1 per test).
+        ZUL = require("zul")
+        print = __print_capture
         resetHookState()
         -- stale SandboxVars from earlier suites make every fire re-run
         -- loadSandboxOptions and overwrite the mode this suite sets
         _G.SandboxVars = {}
         table.wipe(_pz_logs)
         table.wipe(__console)
+        require("zul2/zul_print_hook")
     end)
 
     after_each(function()
@@ -274,16 +281,12 @@ describe("zul print hook", function()
             print("x")
             Events.OnSave._fire()
 
-            -- the unified sink may already carry a rotation suffix from an
-            -- earlier suite (buffer state persists), so match by prefix
-            local function isUnified(entry)
-                return entry.category:find("ZUL_Prints", 1, true) == 1
-            end
-
+            -- buffers are per-test fresh, so the unified sink is always the
+            -- exact base category (rotation only happens within one test)
             local warnCount = 0
             local unifiedLines = {}
             for _, entry in ipairs(_pz_logs) do
-                if isUnified(entry) then
+                if entry.category == "ZUL_Prints" then
                     table.insert(unifiedLines, entry.message)
                     if entry.message:find("per-mod attribution broken mid-session", 1, true) then
                         warnCount = warnCount + 1
@@ -304,7 +307,7 @@ describe("zul print hook", function()
             warnCount = 0
             for _, entry in ipairs(_pz_logs) do
                 if
-                    isUnified(entry)
+                    entry.category == "ZUL_Prints"
                     and entry.message:find("per-mod attribution broken mid-session", 1, true)
                 then
                     warnCount = warnCount + 1
@@ -313,7 +316,7 @@ describe("zul print hook", function()
             expect(warnCount).toBe(1)
             local seenY, seenZ = false, false
             for _, entry in ipairs(_pz_logs) do
-                if isUnified(entry) then
+                if entry.category == "ZUL_Prints" then
                     if entry.message == "y" then
                         seenY = true
                     end

@@ -43,7 +43,14 @@ for _, a in ipairs(arg) do
 end
 
 local result = runner.run(cfg)
-print(
-    ("ZUL gate1: total=%d passed=%d failed=%d"):format(result.total, result.passed, result.failed)
+-- io.write, not print: in mod mode the last suite leaves print wrapped by the
+-- zul2 hook, which would swallow the summary. io.write bypasses global print.
+io.write(
+    string.format(
+        "ZUL gate1: total=%d passed=%d failed=%d\n",
+        result.total,
+        result.passed,
+        result.failed
+    )
 )
 os.exit(result.ok and 0 or 1)
