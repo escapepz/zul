@@ -39,6 +39,16 @@ tests\vendor\lua5.1\lua5.1.exe tests\run.lua --strict   :: strict pass
 - Strict pass: `PZ_STRICT=1`-tương đương qua `--strict` — unknown global/event
   = error. "No Invented APIs" được thực thi ở đây.
 - Exit code: 0 pass, 1 fail, 2 thiếu testkit. lefthook pre-push chạy lệnh 1 + 4.
+- **Mod mode** (`run.lua` truyền `mod = zul2/`): mod auto-exec theo engine
+  `LoadDirBase` order (file shared, sorted) qua contract require (`lua_path`
+  bỏ). `reset_per_test` mặc định ON khi có `mod` — per test runner wipe
+  require cache + clear Events; specs re-capture `ZUL = require("zul")` /
+  re-require `zul2/zul_init` + `zul2/zul_print_hook` trong `before_each` →
+  module state fresh per test. Specs vẫn nằm ở `tests/specs/` (config
+  `specs` tường minh — không dùng `<mod>/TESTS/`, tránh rủi ro packaging).
+- Summary cuối in qua `io.write` (không phải `print`): mod mode để lại
+  `print` wrapped bởi hook của suite cuối, `print` thường sẽ nuốt dòng
+  summary; `io.write` bypass thẳng stdout.
 
 ## Deliverables
 
@@ -79,28 +89,17 @@ Globals được stub thêm ngoài core/packs của testkit:
 
 ## Sequencing Constraints (print hook)
 
-Module-local state của `zul_print_hook.lua` không có reset API, nên:
+Mod mode xoá hết constraint sequencing per-process cũ (cache/latch/buffer
+persist giữa các suite không còn): `reset_per_test` mặc định ON khi có `mod`
+— runner wipe contract-require cache + clear Events trước mỗi test.
 
-- `basenameCache`/`sinkNameCache` persist → mỗi permod test dùng basename
-  caller khác nhau.
-- Latch `attributionBroken` và `degradeNoticeSent` là one-shot per process →
-  latch suite chạy sau cùng trong các permod suite; probe suite tiêu thụ
-  notice đúng 1 lần.
-- Conflict test wrap/restore `print` trong cùng một test và là suite cuối.
-- **Buffers persist giữa các suite** (kể cả rotation suffix: sau rotation
-  test, sink unified mang tên `ZUL_Prints_2`) → assert category theo prefix
-  `"ZUL_Prints"`; `before_each` flush buffer cũ (OnSave fire) trước khi wipe
-  `_pz_logs`.
-- **`SandboxVars` phải reset theo suite**: mọi fire chạy `initializeZUL` →
-  `loadSandboxOptions` đọc `SandboxVars` stale và GHI ĐÈ mode mà test vừa set
-  (root cause của 2 bug debugging đầu tiên). Hook suite reset
-  `_G.SandboxVars = {}` trong `before_each`.
-- **Init suite arm hook-stack trước khi fire**: `initializeZUL` set
-  `printHookMode` (fixture `PrintHookMode=3`) TRƯỚC khi `probeEnvironment`
-  chạy trên CÙNG event — với frames rỗng, probe thấy "broken" và tiêu thụ
-  notice latch.
-- Prints trong window mode `permod` bị BUFFER — cả output pzspec ("ok/FAIL"
-  lines) nếu mode chưa reset → `after_each` phải reset mode.
+- **Module state fresh per test**: buffers, `basenameCache`/`sinkNameCache`
+  và latch one-shot (`attributionBroken`, notice `degradeNoticeSent`) reset
+  theo từng test — không cần basename caller khác nhau giữa các permod test,
+  không cần thứ tự suite.
+- **`before_each` restore `print = __print_capture` TRƯỚC khi re-require
+  hook**: hook capture `print` lúc require, nên restore trước đảm bảo mỗi
+  test wrap đúng 1 lần quanh capture (chain depth 1), không cộng dồn wrap.
 
 ## Findings (cần hành động ngoài suite)
 
