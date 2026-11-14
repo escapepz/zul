@@ -46,9 +46,12 @@ tests\vendor\lua5.1\lua5.1.exe tests\run.lua --strict   :: strict pass
   re-require `zul2/zul_init` + `zul2/zul_print_hook` trong `before_each` →
   module state fresh per test. Specs vẫn nằm ở `tests/specs/` (config
   `specs` tường minh — không dùng `<mod>/TESTS/`, tránh rủi ro packaging).
-- Summary cuối in qua `io.write` (không phải `print`): mod mode để lại
-  `print` wrapped bởi hook của suite cuối, `print` thường sẽ nuốt dòng
-  summary; `io.write` bypass thẳng stdout.
+- Summary cuối in qua `io.write` (không phải `print`) — defensive hygiene:
+  cuối suite, mode hook là nil (`getMode()` → "off") nên `hookedPrint` forward
+  về `vanillaPrint` (=`__print_capture`, ghi lại + forward ra stdout thật) —
+  bình thường summary vẫn hiện được qua `print`. `io.write` giữ lại để chặn
+  các trường hợp bất thường: foreign wrap còn sót trên `print` từ conflict
+  test, hoặc restore `print` thất bại — nó bypass thẳng stdout.
 
 ## Deliverables
 
@@ -132,6 +135,9 @@ persist giữa các suite không còn): `reset_per_test` mặc định ON khi c�
 
 1. Pure logic trước; phụ thuộc mới → stub trước spec sau, ghi vào audit.
 2. Spec map 1-1 module, suffix `*_spec.lua` (runner scanner chỉ nhận pattern này).
-3. State reset trong `before_each`/`after_each` — module giữ state qua các `it()`.
+3. State reset trong `before_each`/`after_each`: mod mode + `reset_per_test`
+   đã wipe require cache + Events → module state fresh per test; vẫn cần reset
+   thủ công các global persist qua test trong `before_each` — `_G.SandboxVars`,
+   `_pz_logs`, `__console`.
 4. Stub generic dùng được cho mod khác → đề xuất đóng góp về testkit repo,
    không giữ trong `zul/tests/`.

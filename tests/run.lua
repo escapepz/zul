@@ -43,8 +43,12 @@ for _, a in ipairs(arg) do
 end
 
 local result = runner.run(cfg)
--- io.write, not print: in mod mode the last suite leaves print wrapped by the
--- zul2 hook, which would swallow the summary. io.write bypasses global print.
+-- io.write, not print: DEFENSIVE hygiene. In the normal end-state the last
+-- suite's hook has no mode left (getMode() -> "off"), so hookedPrint forwards
+-- to vanillaPrint (= __print_capture, which records + forwards to real stdout)
+-- and the summary would be visible via print. io.write guards the abnormal
+-- cases: the conflict test's foreign print wrap left on the global, and any
+-- failed print restore — it bypasses global print entirely.
 io.write(
     string.format(
         "ZUL gate1: total=%d passed=%d failed=%d\n",

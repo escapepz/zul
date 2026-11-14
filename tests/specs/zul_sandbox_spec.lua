@@ -18,6 +18,7 @@ end
 describe("zul sandbox options", function()
     before_each(function()
         ZUL = require("zul")
+        print = __print_capture
         resetZUL()
         _G.SandboxVars = {}
         table.wipe(_pz_logs)

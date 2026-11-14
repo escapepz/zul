@@ -37,6 +37,7 @@ end
 describe("zul core", function()
     before_each(function()
         ZUL = require("zul")
+        print = __print_capture
         resetZUL()
         table.wipe(_pz_logs)
         table.wipe(__console)
