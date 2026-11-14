@@ -1,11 +1,10 @@
 -- zul_core_spec.lua — zul2/zul.lua: version marker, level resolution, log
 -- formatting, sink routing (logImpl vs print) and child loggers.
 
-local ZUL = require("zul")
+-- Re-captured in before_each: mod mode wipes the contract-require cache per
+-- test, so a file-top capture would go stale after the first reset.
+local ZUL
 
--- NOTE: testkit mock() with no impl loops on the missing _impl key
--- (self-referential __index) — always pass a function until it is fixed.
-local origLogImpl = ZUL.logImpl
 local function mockImpl()
     return mock(function() end)
 end
@@ -37,13 +36,13 @@ end
 
 describe("zul core", function()
     before_each(function()
+        ZUL = require("zul")
         resetZUL()
         table.wipe(_pz_logs)
         table.wipe(__console)
     end)
 
     after_each(function()
-        ZUL.logImpl = origLogImpl
         table.wipe(_pz_logs)
         table.wipe(__console)
     end)

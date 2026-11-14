@@ -1,7 +1,9 @@
 -- zul_sandbox_spec.lua — zul2/zul.lua: loadSandboxOptions state machine and
 -- shouldApplySandboxSettings filtering.
 
-local ZUL = require("zul")
+-- Re-captured in before_each: mod mode wipes the contract-require cache per
+-- test, so a file-top capture would go stale after the first reset.
+local ZUL
 
 local function resetZUL()
     ZUL.sandboxOptions.globalLogLevel = nil
@@ -15,6 +17,7 @@ end
 
 describe("zul sandbox options", function()
     before_each(function()
+        ZUL = require("zul")
         resetZUL()
         _G.SandboxVars = {}
         table.wipe(_pz_logs)
