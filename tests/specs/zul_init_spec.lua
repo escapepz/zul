@@ -1,8 +1,10 @@
 -- zul_init_spec.lua — zul2/zul_init.lua: boot event registration and the
 -- initializeZUL state transitions driven through the mock Events dispatchers.
 
-local ZUL = require("zul")
-require("zul2/zul_init")
+-- Re-captured in before_each: mod mode wipes the contract-require cache and
+-- clears Events per test, so a file-top require would go stale after the
+-- first reset and leave later tests with an empty Events table.
+local ZUL
 
 local function resetSandboxState()
     ZUL.sandboxOptions.globalLogLevel = nil
@@ -25,14 +27,13 @@ end
 
 describe("zul init", function()
     before_each(function()
+        -- Re-capture ZUL first so zul_init's internal require("zul") sees the
+        -- same fresh instance, then re-execute zul_init from the wiped cache
+        -- to re-register its boot handlers exactly once for this test.
+        ZUL = require("zul")
+        require("zul2/zul_init")
         resetSandboxState()
         _G.SandboxVars = {}
-        -- arm a minimal hook-owned stack: initializeZUL may set printHookMode
-        -- ("permod" fixture) BEFORE probeEnvironment runs on the SAME event,
-        -- and with empty frames that probe fires the one-shot degrade notice
-        -- and consumes the latch the print-hook spec needs
-        __zul_frames.stack = { [0] = { filename = "media/lua/shared/zul2/zul_print_hook.lua" } }
-        __zul_frames.top = 1
         table.wipe(_pz_logs)
         table.wipe(__console)
     end)
@@ -40,17 +41,15 @@ describe("zul init", function()
     after_each(function()
         resetSandboxState()
         _G.SandboxVars = {}
-        __zul_frames.stack = {}
-        __zul_frames.top = 0
         table.wipe(_pz_logs)
         table.wipe(__console)
     end)
 
     it("registers the boot chain on the five entry events", function()
-        expect(Events.OnGameBoot._count() >= 1).toBe(true)
-        expect(Events.OnInitGlobalModData._count() >= 1).toBe(true)
-        expect(Events.OnInitWorld._count() >= 1).toBe(true)
-        expect(Events.OnGameStart._count() >= 1).toBe(true)
+        expect(Events.OnGameBoot._count() == 1).toBe(true)
+        expect(Events.OnInitGlobalModData._count() == 1).toBe(true)
+        expect(Events.OnInitWorld._count() == 1).toBe(true)
+        expect(Events.OnGameStart._count() == 1).toBe(true)
     end)
 
     it("initializes on OnGameBoot when sandbox vars exist", function()
