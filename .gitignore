@@ -4,6 +4,10 @@
 node_modules/
 .development
 
+# gate1 test runtime: interpreter is LOCAL ONLY, never shipped in git
+# (see tests/TESTING.md, section Requirements)
+tests/vendor/
+
 .tmp
 .template-mod
 .template-language

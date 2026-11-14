@@ -9,3 +9,14 @@ pre-commit:
     - name: stylua
       glob: "*.lua"
       run: pnpm exec stylua -c {staged_files}
+
+# Gate 1 suite (plain Lua, clean-room stubs) — see tests/TESTING.md.
+# Requires the local interpreter in tests/vendor/lua5.1/ and PZ_TESTKIT
+# (until the testkit env-scheme branch merges) — run.lua exits 2 with a hint.
+pre-push:
+  jobs:
+    - name: gate1
+      run: tests/vendor/lua5.1/lua5.1.exe tests/run.lua
+
+    - name: gate1-strict
+      run: tests/vendor/lua5.1/lua5.1.exe tests/run.lua --strict
