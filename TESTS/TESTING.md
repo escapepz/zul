@@ -16,16 +16,15 @@ Gate 1 suite cho `zul2/` — plain Lua 5.1 trên clean-room stubs, chạy qua
     manifest; thiếu là không load được.
 - **pz_lua_testkit: pnpm dependency** — `pnpm add -D pz_lua_testkit`
   (hiện tại tarball:
-  `file:<testkit path>/dist/pz_lua_testkit-0.1.0.tgz` vì
+  `file:<testkit path>/dist/pz_lua_testkit-0.1.1.tgz` vì
   repo testkit chưa public; khi public đổi thành version registry).
   `TESTS/run.lua` resolve qua candidate đầu tiên
   `node_modules/pz_lua_testkit` — không dùng `PZ_TESTKIT`, không link folder
   ngoài. Lưu ý: dep kiểu tarball = snapshot lúc pack — testkit đổi code thì
   chạy `pnpm pack` (trong checkout testkit) rồi `pnpm install` lại ở zul.
-- Pin dependency: tarball `pz_lua_testkit-0.1.0.tgz` @ 2026-11-16 01:03
-  (snapshot development TRƯỚC `5d8d200` — chưa chứa mock fix + 4-event
-  allowlist; workarounds trong suite vẫn cần cho tới khi re-pack). Khi bump
-  → `pnpm install` + chạy lại full suite.
+- Pin dependency: tarball `pz_lua_testkit-0.1.1.tgz` @ 2026-11-16 02:15
+  (= development `5d8d200`: mock no-arg fix + 4-event allowlist đã vào).
+  Khi bump → `pnpm install` + chạy lại full suite.
 
 ## Quick Run
 
@@ -116,16 +115,18 @@ persist giữa các suite không còn): `reset_per_test` mặc định ON khi c�
 - **zul2 `identityWarned`: FIXED** — `local identityWarned = false` đã khai
   báo ở file scope (`zul_print_hook.lua`); identity-mismatch path giờ
   strict-safe (chưa có test riêng — thêm khi cần).
-- **Testkit `mock()` no-arg loop** — root cause xác nhận bởi testkit
-  (`__index = m` self-referential + `_impl` nil không tạo key); fix planned:
-  bỏ `__index` dead-code (đọc key lạ trả nil như Lua thuần) + spec. Trong lúc
-  chờ: luôn truyền `mock(fn)`, chỉ chạm `m.calls`/`m.fn` — pattern
-  `mockImpl()` trong core spec.
-- **Testkit allowlist thiếu 4 event PZ thật** — testkit sẽ thêm vào
-  `events_list.lua` + verify Gate 2 parity. Trong lúc chờ:
-  `LuaEventManager.AddEvent(...)` là cơ chế extend chính thức (theo thiết
-  kế), không phải monkey-patch. Khi testkit ship → chạy
-  `check_globals.lua zul2 --stdlib` manual rồi mới gate checker vào pre-push.
+- **Testkit `mock()` no-arg: FIXED upstream (0.1.1)** — `__index` dead-code
+  đã bỏ, đọc key lạ trả nil như Lua thuần. Suite giữ pattern `mock(fn)`
+  (luôn truyền impl) — hợp lệ với mock mới, không cần gỡ.
+- **Testkit allowlist 4 event PZ: FIXED upstream (0.1.1)** —
+  `OnTickEvenPaused`/`OnSave`/`OnInitWorld`/`OnServerStarted` đã vào
+  `events_list.lua` + verify Gate 2 parity. Suite giữ các call
+  `LuaEventManager.AddEvent(...)` — idempotent khi tên đã có, giữ làm
+  statement of intent.
+- **Checker false-positive: 7 game-globals còn lại** (`SandboxVars` + 6
+  frame/file APIs — stubbed trong `TESTS/stubs/` nhưng checker chỉ harvest
+  core stubs) — item #3: cần cơ chế `--known <stub-dir>` ở checker trước khi
+  gate được vào pre-push. Hiện chạy manual.
 
 ## Known Gaps
 
