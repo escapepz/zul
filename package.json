@@ -17,6 +17,7 @@
     "devDependencies": {
         "@johnnymorganz/stylua-bin": "^2.3.1",
         "@ls-lint/ls-lint": "^2.3.1",
-        "lefthook": "^2.1.2"
+        "lefthook": "^2.1.2",
+        "pz_lua_testkit": "file:<testkit path>"
     }
 }

@@ -10,13 +10,16 @@ importers:
     devDependencies:
       '@johnnymorganz/stylua-bin':
         specifier: ^2.3.1
-        version: 2.4.0
+        version: 2.4.0(debug@4.4.3)
       '@ls-lint/ls-lint':
         specifier: ^2.3.1
         version: 2.3.1
       lefthook:
         specifier: ^2.1.2
         version: 2.1.3
+      pz_lua_testkit:
+        specifier: file:<testkit path>
+        version: file:<testkit path>
 
 packages:
 
@@ -372,6 +375,9 @@ packages:
   proxy-from-env@1.1.0:
     resolution: {integrity: sha512-D+zkORCbA9f1tdWRK0RaCR3GPv50cMxcrz4X8k5LTSUD1Dkw47mKJEZQNunItRTkWwgtaUSo1RVFRIG9ZXiFYg==}
 
+  pz_lua_testkit@file:<testkit path>:
+    resolution: {directory: <testkit path>, type: directory}
+
   readable-stream@2.3.8:
     resolution: {integrity: sha512-8p0AUk4XODgIewSi0l8Epjs+EVnWiK7NoDIEGU0HhE7+ZyY8D1IMY7odu5lRrFXGg71L15KG8QrPmum45RTtdA==}
 
@@ -431,9 +437,9 @@ packages:
 
 snapshots:
 
-  '@johnnymorganz/stylua-bin@2.4.0':
+  '@johnnymorganz/stylua-bin@2.4.0(debug@4.4.3)':
     dependencies:
-      axios: 1.13.6
+      axios: 1.13.6(debug@4.4.3)
       node-fetch: 3.3.2
       proxy-agent: 6.5.0
       rimraf: 3.0.2
@@ -454,9 +460,9 @@ snapshots:
 
   asynckit@0.4.0: {}
 
-  axios@1.13.6:
+  axios@1.13.6(debug@4.4.3):
     dependencies:
-      follow-redirects: 1.15.11
+      follow-redirects: 1.15.11(debug@4.4.3)
       form-data: 4.0.5
       proxy-from-env: 1.1.0
     transitivePeerDependencies:
@@ -561,7 +567,9 @@ snapshots:
       node-domexception: 1.0.0
       web-streams-polyfill: 3.3.3
 
-  follow-redirects@1.15.11: {}
+  follow-redirects@1.15.11(debug@4.4.3):
+    optionalDependencies:
+      debug: 4.4.3
 
   form-data@4.0.5:
     dependencies:
@@ -777,6 +785,8 @@ snapshots:
       - supports-color
 
   proxy-from-env@1.1.0: {}
+
+  pz_lua_testkit@file:<testkit path>: {}
 
   readable-stream@2.3.8:
     dependencies:

@@ -1,3 +1,6 @@
+allowBuilds:
+  '@johnnymorganz/stylua-bin': true
+  lefthook: true
 onlyBuiltDependencies:
   - '@johnnymorganz/stylua-bin'
   - lefthook
