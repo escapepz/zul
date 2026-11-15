@@ -137,6 +137,9 @@ local callframeOk = false
 local mapLegOk = false
 local probeInfo = { loadstring = "nil", debug = "nil" }
 local degradeNoticeSent = false
+-- identity WARN latch for the hookedPrint identity check: MUST be a local —
+-- an undeclared global here leaks into _G and trips the testkit strict guard
+local identityWarned = false
 
 local function getMode()
     local mode = ZUL.sandboxOptions.printHookMode
