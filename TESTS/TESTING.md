@@ -10,27 +10,26 @@ Gate 1 suite cho `zul2/` — plain Lua 5.1 trên clean-room stubs, chạy qua
 
 - **Interpreter: LOCAL ONLY.** Không commit binary vào git (`*.exe`, `*.dll`,
   manifest — cấm ship lua exe). Copy một lần Lua 5.1.5 Win64 dist vào
-  `tests/vendor/lua5.1/` (gitignored):
+  `TESTS/vendor/lua5.1/` (gitignored):
   - `lua5.1.exe`, `lua5.1.dll`, `lua5.1.exe.manifest`, `lua5.1.dll.manifest`
   - `Microsoft.VC80.CRT/` — bắt buộc, exe/dll khai báo CRT side-by-side qua
     manifest; thiếu là không load được.
-- **pz_lua_testkit**: checkout local. `tests/run.lua` resolve qua biến
-  `PZ_TESTKIT`, mặc định `<repo>/<testkit path>`.
-  - Pin hiện tại: testkit branch `overnight/phase3` @ `e8deeb9` (env-scheme
-    `runner.run(config)` + Umbrella Phase 2 shipped + mod loader Phase 3
-    T1-T5). Trỏ:
-    `set PZ_TESTKIT=<testkit path>`
-    — đổi lại về checkout chính khi line này merge.
-- Pin dependency: ghi lại commit testkit đang dùng ở đây. Khi bump → chạy lại
-  full suite.
+- **pz_lua_testkit: pnpm dependency** — `pnpm add -D pz_lua_testkit`
+  (hiện tại `file:<testkit path>` vì repo testkit chưa
+  public; khi public đổi thành version registry). `TESTS/run.lua` resolve
+  qua candidate đầu tiên `node_modules/pz_lua_testkit` — không dùng
+  `PZ_TESTKIT`, không link folder ngoài. Lưu ý: dep kiểu `file:` copy qua
+  store lúc install — testkit đổi thì chạy lại `pnpm install`.
+- Pin dependency: testkit `development` @ `1c05015` (Phase 2-5 shipped,
+  runner decomposed). Khi bump → `pnpm install` + chạy lại full suite.
 
 ## Quick Run
 
 ```bat
-tests\vendor\lua5.1\lua5.1.exe tests\run.lua            :: sp full suite
-tests\vendor\lua5.1\lua5.1.exe tests\run.lua client     :: ctx matrix
-tests\vendor\lua5.1\lua5.1.exe tests\run.lua server     :: ctx matrix
-tests\vendor\lua5.1\lua5.1.exe tests\run.lua --strict   :: strict pass
+TESTS\vendor\lua5.1\lua5.1.exe TESTS\run.lua            :: sp full suite
+TESTS\vendor\lua5.1\lua5.1.exe TESTS\run.lua client     :: ctx matrix
+TESTS\vendor\lua5.1\lua5.1.exe TESTS\run.lua server     :: ctx matrix
+TESTS\vendor\lua5.1\lua5.1.exe TESTS\run.lua --strict   :: strict pass
 ```
 
 - Ctx matrix: stub đọc ctx một lần lúc load (`PZ_CTX`/`cfg.ctx`), nên
@@ -38,14 +37,18 @@ tests\vendor\lua5.1\lua5.1.exe tests\run.lua --strict   :: strict pass
   `zul_core_spec` tự derive từ `isServer()/isClient()` nên green ở cả 3.
 - Strict pass: `PZ_STRICT=1`-tương đương qua `--strict` — unknown global/event
   = error. "No Invented APIs" được thực thi ở đây.
-- Exit code: 0 pass, 1 fail, 2 thiếu testkit. lefthook pre-push chạy lệnh 1 + 4.
-- **Mod mode** (`run.lua` truyền `mod = zul2/`): mod auto-exec theo engine
-  `LoadDirBase` order (file shared, sorted) qua contract require (`lua_path`
-  bỏ). `reset_per_test` mặc định ON khi có `mod` — per test runner wipe
-  require cache + clear Events; specs re-capture `ZUL = require("zul")` /
-  re-require `zul2/zul_init` + `zul2/zul_print_hook` trong `before_each` →
-  module state fresh per test. Specs vẫn nằm ở `tests/specs/` (config
-  `specs` tường minh — không dùng `<mod>/TESTS/`, tránh rủi ro packaging).
+- Exit code: 0 pass, 1 fail, 2 zero-specs/setup. `EXPECTED_TOTAL = 53` trong
+  `TESTS/run.lua` — thêm/bớt test phải cập nhật số đó (chỉ khi change đã
+  review). lefthook pre-push chạy lệnh 1 + 4.
+- **Mod mode** (`TESTS/run.lua` RECIPE truyền `mod = <repo>/zul2`): mod
+  auto-exec theo engine `LoadDirBase` order (file shared, sorted) qua
+  contract require (`lua_path` bỏ). `reset_per_test` mặc định ON khi có
+  `mod` — per test runner wipe require cache + clear Events; specs
+  re-capture `ZUL = require("zul")` / re-require `zul2/zul_init` +
+  `zul2/zul_print_hook` trong `before_each` → module state fresh per test.
+  Specs nằm ở `TESTS/specs/` (config `specs` tường minh — `TESTS/` ở repo
+  ROOT để node_modules candidate resolve đúng; không dùng `zul2/TESTS/`,
+  tránh rủi ro packaging).
 - Summary cuối in qua `io.write` (không phải `print`) — defensive hygiene:
   cuối suite, mode hook là nil (`getMode()` → "off") nên `hookedPrint` forward
   về `vanillaPrint` (=`__print_capture`, ghi lại + forward ra stdout thật) —
@@ -88,7 +91,7 @@ Globals được stub thêm ngoài core/packs của testkit:
 | `getCurrentCoroutine`/`getCallframeTop`/`getCoroutineCallframeStack`/`getFilenameOfCallframe` | fake frame stack `__zul_frames` (stack/top/fail_get) |
 | `getActivatedMods` | `ArrayList` (java pack) từ `__zul_files.activated` |
 | `getModFileReader` | lookup `__zul_files.readers["<modID>|<path>"]` |
-| `LuaEventManager.AddEvent("OnTickEvenPaused"/"OnSave"/"OnInitWorld"/"OnServerStarted")` | 4 event PZ thật thiếu trong allowlist testkit — đề xuất đóng góp về testkit |
+| `LuaEventManager.AddEvent("OnTickEvenPaused"/"OnSave"/"OnInitWorld"/"OnServerStarted")` | 4 event PZ thật chưa có trong allowlist testkit — **cơ chế extend allowlist chính thức trong strict mode** (đã verify testkit-owned, fix planned upstream + Gate 2 parity) |
 
 ## Sequencing Constraints (print hook)
 
@@ -104,19 +107,21 @@ persist giữa các suite không còn): `reset_per_test` mặc định ON khi c�
   hook**: hook capture `print` lúc require, nên restore trước đảm bảo mỗi
   test wrap đúng 1 lần quanh capture (chain depth 1), không cộng dồn wrap.
 
-## Findings (cần hành động ngoài suite)
+## Findings
 
-- **zul2 source bug**: `identityWarned` ở `zul_print_hook.lua:291` là
-  undeclared global (đọc/ghi ngoài ý muốn) — khai báo
-  `local identityWarned = false` ở file scope. Path identity-mismatch bị skip
-  trong suite vì lý do này.
-- **Testkit `mock()` no-arg bị loop** (`__index = m` self-referential +
-  `_impl` nil không tạo key → "loop in gettable") — workaround: luôn truyền
-  `mock(fn)`. Đề xuất fix ở testkit.
-- **Testkit allowlist thiếu 4 event PZ thật** (`OnTickEvenPaused`, `OnSave`,
-  `OnInitWorld`, `OnServerStarted`) — suite đăng ký qua
-  `LuaEventManager.AddEvent` (bypass strict). Đề xuất contribute tên vào
-  `events_list.lua` của testkit.
+- **zul2 `identityWarned`: FIXED** — `local identityWarned = false` đã khai
+  báo ở file scope (`zul_print_hook.lua`); identity-mismatch path giờ
+  strict-safe (chưa có test riêng — thêm khi cần).
+- **Testkit `mock()` no-arg loop** — root cause xác nhận bởi testkit
+  (`__index = m` self-referential + `_impl` nil không tạo key); fix planned:
+  bỏ `__index` dead-code (đọc key lạ trả nil như Lua thuần) + spec. Trong lúc
+  chờ: luôn truyền `mock(fn)`, chỉ chạm `m.calls`/`m.fn` — pattern
+  `mockImpl()` trong core spec.
+- **Testkit allowlist thiếu 4 event PZ thật** — testkit sẽ thêm vào
+  `events_list.lua` + verify Gate 2 parity. Trong lúc chờ:
+  `LuaEventManager.AddEvent(...)` là cơ chế extend chính thức (theo thiết
+  kế), không phải monkey-patch. Khi testkit ship → chạy
+  `check_globals.lua zul2 --stdlib` manual rồi mới gate checker vào pre-push.
 
 ## Known Gaps
 
@@ -126,10 +131,9 @@ persist giữa các suite không còn): `reset_per_test` mặc định ON khi c�
 - Latch qua đường `pcall` error (`fail_get`): không test được độc lập vì latch
   permanence; resilience của `pcall(attributeWalk)` vẫn được chạy ngầm trong
   mọi test permod.
-- Identity mismatch path (`ZUL._VERSION ~= "2.0.0"`): skip — phát hiện
-  `identityWarned` là undeclared global trong `zul_print_hook.lua:291` (đọc
-  ghi global ngoài ý muốn); strict sẽ error nếu test path này. **Finding cần
-  fix ở zul2 source** (khai báo `local identityWarned = false`).
+- Identity mismatch path (`ZUL._VERSION ~= "2.0.0"`): `identityWarned` đã fix
+  (local declaration) nên path giờ strict-safe — chưa có test riêng, thêm
+  khi cần.
 
 ## Extending
 
@@ -140,4 +144,4 @@ persist giữa các suite không còn): `reset_per_test` mặc định ON khi c�
    thủ công các global persist qua test trong `before_each` — `_G.SandboxVars`,
    `_pz_logs`, `__console`.
 4. Stub generic dùng được cho mod khác → đề xuất đóng góp về testkit repo,
-   không giữ trong `zul/tests/`.
+   không giữ trong `TESTS/`.
