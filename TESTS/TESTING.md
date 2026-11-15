@@ -15,13 +15,17 @@ Gate 1 suite cho `zul2/` — plain Lua 5.1 trên clean-room stubs, chạy qua
   - `Microsoft.VC80.CRT/` — bắt buộc, exe/dll khai báo CRT side-by-side qua
     manifest; thiếu là không load được.
 - **pz_lua_testkit: pnpm dependency** — `pnpm add -D pz_lua_testkit`
-  (hiện tại `file:<testkit path>` vì repo testkit chưa
-  public; khi public đổi thành version registry). `TESTS/run.lua` resolve
-  qua candidate đầu tiên `node_modules/pz_lua_testkit` — không dùng
-  `PZ_TESTKIT`, không link folder ngoài. Lưu ý: dep kiểu `file:` copy qua
-  store lúc install — testkit đổi thì chạy lại `pnpm install`.
-- Pin dependency: testkit `development` @ `1c05015` (Phase 2-5 shipped,
-  runner decomposed). Khi bump → `pnpm install` + chạy lại full suite.
+  (hiện tại tarball:
+  `file:<testkit path>/dist/pz_lua_testkit-0.1.0.tgz` vì
+  repo testkit chưa public; khi public đổi thành version registry).
+  `TESTS/run.lua` resolve qua candidate đầu tiên
+  `node_modules/pz_lua_testkit` — không dùng `PZ_TESTKIT`, không link folder
+  ngoài. Lưu ý: dep kiểu tarball = snapshot lúc pack — testkit đổi code thì
+  chạy `pnpm pack` (trong checkout testkit) rồi `pnpm install` lại ở zul.
+- Pin dependency: tarball `pz_lua_testkit-0.1.0.tgz` @ 2026-11-16 01:03
+  (snapshot development TRƯỚC `5d8d200` — chưa chứa mock fix + 4-event
+  allowlist; workarounds trong suite vẫn cần cho tới khi re-pack). Khi bump
+  → `pnpm install` + chạy lại full suite.
 
 ## Quick Run
 
