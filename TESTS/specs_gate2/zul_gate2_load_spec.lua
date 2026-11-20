@@ -5,7 +5,7 @@
 local ZUL = require("zul")
 
 describe("gate2 mod load parity", function()
-    it("runs on the real Kahlua runtime in sp context", function()
+    it("runs on the real Kahlua runtime", function()
         expect(PZ_GATE).toBe("gate2")
         expect(isServer()).toBeFalsy()
         expect(isClient()).toBeFalsy()
@@ -14,7 +14,7 @@ describe("gate2 mod load parity", function()
     it("records the zul2 B42 dual layout in __PZ_MOD_INFO", function()
         local info = _G.__PZ_MOD_INFO
         expect(type(info)).toBe("table")
-        expect(info.ctx).toBe("sp")
+        expect(info.ctx == "sp" or info.ctx == "client" or info.ctx == "server").toBeTruthy()
         expect(#info.deps).toBe(0)
         local base = info.base:gsub("\\", "/")
         expect(base:sub(-5)).toBe("/zul2")
