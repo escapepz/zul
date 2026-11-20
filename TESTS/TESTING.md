@@ -14,17 +14,17 @@ Gate 1 suite cho `zul2/` — plain Lua 5.1 trên clean-room stubs, chạy qua
   - `lua5.1.exe`, `lua5.1.dll`, `lua5.1.exe.manifest`, `lua5.1.dll.manifest`
   - `Microsoft.VC80.CRT/` — bắt buộc, exe/dll khai báo CRT side-by-side qua
     manifest; thiếu là không load được.
-- **pz_lua_testkit: pnpm dependency** — `pnpm add -D pz_lua_testkit`
-  (hiện tại tarball:
-  `file:<testkit path>/dist/pz_lua_testkit-0.1.1.tgz` vì
-  repo testkit chưa public; khi public đổi thành version registry).
+- **pz_lua_testkit: pnpm dev dependency từ npm registry** —
+  `pnpm add -D -E pz_lua_testkit@<version>` (repo đã public, package đã
+  publish: dist-tag `latest` = `0.1.1`, `next` = `0.1.2-rc.202611190505`).
   `TESTS/run.lua` resolve qua candidate đầu tiên
   `node_modules/pz_lua_testkit` — không dùng `PZ_TESTKIT`, không link folder
-  ngoài. Lưu ý: dep kiểu tarball = snapshot lúc pack — testkit đổi code thì
-  chạy `pnpm pack` (trong checkout testkit) rồi `pnpm install` lại ở zul.
-- Pin dependency: tarball `pz_lua_testkit-0.1.1.tgz` @ 2026-11-16 02:15
-  (= development `5d8d200`: mock no-arg fix + 4-event allowlist đã vào).
-  Khi bump → `pnpm install` + chạy lại full suite.
+  ngoài. Pin exact (`-E`) cho RC: range có prerelease chỉ match cùng tuple
+  `[major,minor,patch]`, không tự nhảy lên bản final.
+- Pin dependency: `pz_lua_testkit@0.1.2-rc.202611190505` @ 2026-11-20 (npm
+  `next`; gồm mock no-arg fix + 4-event allowlist từ 0.1.1, thêm Gate 2
+  `PzKahluaRunner`, strict isolation, `require=` parity, quoting Windows).
+  Khi bump → `pnpm add -D -E pz_lua_testkit@<version>` + chạy lại full suite.
 
 ## Quick Run
 
@@ -94,7 +94,7 @@ Globals được stub thêm ngoài core/packs của testkit:
 | `getCurrentCoroutine`/`getCallframeTop`/`getCoroutineCallframeStack`/`getFilenameOfCallframe` | fake frame stack `__zul_frames` (stack/top/fail_get) |
 | `getActivatedMods` | `ArrayList` (java pack) từ `__zul_files.activated` |
 | `getModFileReader` | lookup `__zul_files.readers["<modID>|<path>"]` |
-| `LuaEventManager.AddEvent("OnTickEvenPaused"/"OnSave"/"OnInitWorld"/"OnServerStarted")` | 4 event PZ thật chưa có trong allowlist testkit — **cơ chế extend allowlist chính thức trong strict mode** (đã verify testkit-owned, fix planned upstream + Gate 2 parity) |
+| `LuaEventManager.AddEvent("OnTickEvenPaused"/"OnSave"/"OnInitWorld"/"OnServerStarted")` | 4 event PZ — **đã có sẵn trong allowlist testkit upstream (0.1.1+, parity Gate 2 đã verify upstream)**; suite giữ call này vì `AddEvent` là cơ chế extend allowlist chính thức trong strict mode và idempotent khi tên đã tồn tại |
 
 ## Sequencing Constraints (print hook)
 

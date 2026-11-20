@@ -18,6 +18,6 @@
         "@johnnymorganz/stylua-bin": "^2.3.1",
         "@ls-lint/ls-lint": "^2.3.1",
         "lefthook": "^2.1.2",
-        "pz_lua_testkit": "file:<testkit path>/dist/pz_lua_testkit-0.1.1.tgz"
+        "pz_lua_testkit": "0.1.2-rc.202611190505"
     }
 }

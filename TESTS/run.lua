@@ -1,7 +1,8 @@
 -- zul/TESTS/run.lua — one-file pz_lua_testkit integration shim.
 -- Resolves the testkit the way the reference shim does: node_modules first
--- (installed via `pnpm add -D pz_lua_testkit`), then clone/cache/sibling
--- candidates; declares zul2's RECIPE; runs it; maps the result to exit codes.
+-- (installed via `pnpm add -D pz_lua_testkit` from the npm registry), then
+-- clone/sibling candidates; declares zul2's RECIPE; runs it; maps the result
+-- to exit codes.
 -- The Lua 5.1 interpreter is LOCAL ONLY (never committed) — see TESTING.md,
 -- section "Requirements".
 --
@@ -13,7 +14,6 @@ local ROOT = debug.getinfo(1, "S").source:sub(2):gsub("\\", "/"):match("^(.*)/TE
 local function find_testkit()
     local candidates = {
         ROOT .. "/node_modules/pz_lua_testkit",
-        ROOT .. "/.pz_testkit/v0.1.0",
         ROOT .. "/../pz_lua_testkit",
         ROOT .. "/<testkit path>",
     }
