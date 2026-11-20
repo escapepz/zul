@@ -59,16 +59,67 @@ TESTS\vendor\lua5.1\lua5.1.exe TESTS\run.lua --strict   :: strict pass
   các trường hợp bất thường: foreign wrap còn sót trên `print` từ conflict
   test, hoặc restore `print` thất bại — nó bypass thẳng stdout.
 
+## Gate 2 (real Kahlua, local only)
+
+Chạy suite `TESTS/specs_gate2/` trên Kahlua thật của `projectzomboid.jar` qua
+`PzKahluaRunner` (testkit 0.1.2-rc). Dev-time only — cần JDK bản địa và
+install PZ; **không chạy CI**.
+
+```bat
+TESTS\run_gate2.cmd                     :: compile + run, PZ_HOME mặc định Steam
+set PZ_HOME=<install dir> && TESTS\run_gate2.cmd
+TESTS\run_gate2.cmd --ctx server        :: extra args forward thẳng PzKahluaRunner
+```
+
+- Yêu cầu: JDK (`javac` + `java`) và `%PZ_HOME%` chứa `projectzomboid.jar` +
+  `stdlib.lua`. Build classes nằm ở `TESTS/vendor/gate2-build/` (gitignored,
+  cùng vùng LOCAL ONLY với interpreter).
+- Runner: `--mod <repo>/zul2` auto-exec mod theo engine load order trước khi
+  specs chạy; specs được truyền tường minh `TESTS/specs_gate2` (đường dẫn
+  tuyệt đối, JVM CWD = `%PZ_HOME%`).
+- Hiện phủ 10 test: `__PZ_MOD_INFO` (B42 dual layout, ctx, deps rỗng,
+  load_files đủ 4 file), identity `require("zul")` == `require("zul2/zul")`,
+  print hook install đúng một lần, boot chain trực tiếp qua
+  `ZUL.loadSandboxOptions` (mapping `PrintHookMode` 1/2/3, guard unloaded),
+  print-hook smoke (mọi shape arg không lỗi, không degrade vanilla console).
+- **Không ghi log file thật**: specs không fire `OnSave`/`OnTickEvenPaused`
+  nên buffer của hook không bao giờ flush; đường code specs không chạm
+  `writeLog` thật.
+- **Visibility**: `pzspec` in kết quả qua global `print` — bị hook của zul2
+  chiếm. Specs khôi phục passthrough sau mỗi test (`printHookMode = "off"`
+  trong `after_each`) và `after_all` suite cuối restore
+  `print = ZUL._vanillaPrint`; nếu thiếu, toàn bộ kết quả bị buffer nuốt.
+- Không pin `EXPECTED_TOTAL` — runner Java tự map `result.ok` sang exit code.
+
+### Gate 2 known gaps
+
+- **`triggerEvent` silent no-op (testkit-scope, đã escalate upstream):**
+  `LuaManager.<clinit>` tự tạo `KahluaThread` riêng với static env và gán vào
+  `LuaManager.thread`; `PzKahluaRunner` chỉ set `UIManager.defaultthread` +
+  `thread.debugOwnerThread` của thread của nó, không repoint
+  `LuaManager.thread` → `IsMainThread()` false → mọi event bị `QueueEvent`
+  và `RunQueuedEvents` không bao giờ chạy. Nhân chứng: handler tự đăng ký
+  rồi trigger cũng không fire (diag 2026-11-20). Fix upstream 1 dòng trong
+  `installGameEvents`/`main`: `mgrClass.getField("thread").set(null, thread)`.
+  Khi fix: thêm lại spec real-dispatch (OnGameBoot boot chain + capture
+  framework log qua override global `writeLog` — `ZUL.logImpl` đọc global tại
+  call time nên override được; hook thì capture `writeLog` lúc load, không
+  override được từ spec).
+
 ## Deliverables
 
 | File                     | Purpose                                            |
 | ------------------------ | -------------------------------------------------- |
 | `run.lua`                | Consumer entry: config table -> `runner.run(cfg)`, exit code |
+| `run_gate2.cmd`          | Gate 2 launcher: javac PzKahluaRunner + run specs_gate2 trên JAR thật |
 | `stubs/zul2_stubs.lua`   | Stub riêng của zul2 (console capture, writeLog fail switch, frame stack, files leg, SandboxVars store, AddEvent cho 4 event thiếu allowlist) |
 | `specs/zul_core_spec.lua`    | `zul2/zul.lua`: version, resolveLevel, formatting, sink routing, serialize, child logger |
 | `specs/zul_sandbox_spec.lua` | `zul2/zul.lua`: loadSandboxOptions state machine, shouldApplySandboxSettings, effective level |
 | `specs/zul_init_spec.lua`    | `zul2/zul_init.lua`: boot chain qua `Events.X._fire()` |
 | `specs/zul_print_hook_spec.lua` | `zul2/zul_print_hook.lua`: mode dispatch, buffering/flush/rotation, Mechanism B attribution, latch, conflict check |
+| `specs_gate2/zul_gate2_load_spec.lua`        | Gate 2: mod auto-exec parity trên Kahlua thật (`__PZ_MOD_INFO`, require identity, hook install) |
+| `specs_gate2/zul_gate2_boot_spec.lua`        | Gate 2: boot chain trực tiếp qua API thật (sandbox mapping, unloaded guard) |
+| `specs_gate2/zul_gate2_print_hook_spec.lua`  | Gate 2: print hook smoke trên Kahlua thật |
 | `TESTING.md`             | File này                                            |
 
 ## Mocking Strategy
