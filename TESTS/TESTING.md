@@ -16,15 +16,18 @@ Gate 1 suite cho `zul2/` — plain Lua 5.1 trên clean-room stubs, chạy qua
     manifest; thiếu là không load được.
 - **pz_lua_testkit: pnpm dev dependency từ npm registry** —
   `pnpm add -D -E pz_lua_testkit@<version>` (repo đã public, package đã
-  publish: dist-tag `latest` = `0.1.1`, `next` = `0.1.2-rc.202611190505`).
+  publish: dist-tag `latest` = `0.1.2-rc.202611190505`, `next` =
+  `0.2.1-rc.202611211738`).
   `TESTS/run.lua` resolve qua candidate đầu tiên
   `node_modules/pz_lua_testkit` — không dùng `PZ_TESTKIT`, không link folder
   ngoài. Pin exact (`-E`) cho RC: range có prerelease chỉ match cùng tuple
   `[major,minor,patch]`, không tự nhảy lên bản final.
-- Pin dependency: `pz_lua_testkit@0.1.2-rc.202611190505` @ 2026-11-20 (npm
-  `next`; gồm mock no-arg fix + 4-event allowlist từ 0.1.1, thêm Gate 2
-  `PzKahluaRunner`, strict isolation, `require=` parity, quoting Windows).
-  Khi bump → `pnpm add -D -E pz_lua_testkit@<version>` + chạy lại full suite.
+- Pin dependency: `pz_lua_testkit@0.2.1-rc.202611211738` @ 2026-11-21 (npm
+  `next`; Gate 2 wire `LuaManager.thread` → `triggerEvent` dispatch thật,
+  registry `Hook` thật, strict allowlist đầy đủ 266 event engine + 8 Hook,
+  timestamp globals đúng scale engine, mock Java contract fix — suite zul
+  không phụ thuộc hành vi cũ nào bị đổi). Khi bump →
+  `pnpm add -D -E pz_lua_testkit@<version>` + chạy lại full suite.
 
 ## Quick Run
 
@@ -77,14 +80,19 @@ TESTS\run_gate2.cmd --ctx server        :: extra args forward thẳng PzKahluaRu
 - Runner: `--mod <repo>/zul2` auto-exec mod theo engine load order trước khi
   specs chạy; specs được truyền tường minh `TESTS/specs_gate2` (đường dẫn
   tuyệt đối, JVM CWD = `%PZ_HOME%`).
-- Hiện phủ 10 test: `__PZ_MOD_INFO` (B42 dual layout, ctx, deps rỗng,
+- Hiện phủ 12 test: `__PZ_MOD_INFO` (B42 dual layout, ctx hợp lệ, deps rỗng,
   load_files đủ 4 file), identity `require("zul")` == `require("zul2/zul")`,
   print hook install đúng một lần, boot chain trực tiếp qua
   `ZUL.loadSandboxOptions` (mapping `PrintHookMode` 1/2/3, guard unloaded),
-  print-hook smoke (mọi shape arg không lỗi, không degrade vanilla console).
+  boot chain qua **real dispatch** (từ testkit 0.2.1: `OnGameBoot` →
+  `initializeZUL` + capture framework log qua override global `writeLog`,
+  `OnInitWorld` force-refresh), print-hook smoke (mọi shape arg không lỗi,
+  không degrade vanilla console).
 - **Không ghi log file thật**: specs không fire `OnSave`/`OnTickEvenPaused`
-  nên buffer của hook không bao giờ flush; đường code specs không chạm
-  `writeLog` thật.
+  (buffer của hook không flush; đường flush đã phủ ở Gate 1). Framework log
+  trong dispatch spec đi qua override global `writeLog` — `ZUL.logImpl` đọc
+  global tại call time nên override được; hook thì capture `writeLog` lúc
+  load, không override được từ spec.
 - **Visibility**: `pzspec` in kết quả qua global `print` — bị hook của zul2
   chiếm. Specs khôi phục passthrough sau mỗi test (`printHookMode = "off"`
   trong `after_each`) và `after_all` suite cuối restore
@@ -93,18 +101,17 @@ TESTS\run_gate2.cmd --ctx server        :: extra args forward thẳng PzKahluaRu
 
 ### Gate 2 known gaps
 
-- **`triggerEvent` silent no-op (testkit-scope, đã escalate upstream):**
-  `LuaManager.<clinit>` tự tạo `KahluaThread` riêng với static env và gán vào
-  `LuaManager.thread`; `PzKahluaRunner` chỉ set `UIManager.defaultthread` +
-  `thread.debugOwnerThread` của thread của nó, không repoint
-  `LuaManager.thread` → `IsMainThread()` false → mọi event bị `QueueEvent`
-  và `RunQueuedEvents` không bao giờ chạy. Nhân chứng: handler tự đăng ký
-  rồi trigger cũng không fire (diag 2026-11-20). Fix upstream 1 dòng trong
-  `installGameEvents`/`main`: `mgrClass.getField("thread").set(null, thread)`.
-  Khi fix: thêm lại spec real-dispatch (OnGameBoot boot chain + capture
-  framework log qua override global `writeLog` — `ZUL.logImpl` đọc global tại
-  call time nên override được; hook thì capture `writeLog` lúc load, không
-  override được từ spec).
+- **`triggerEvent` silent no-op: FIXED upstream (0.2.1)** — nguyên nhân:
+  `LuaManager.<clinit>` tự tạo `KahluaThread` riêng và gán vào
+  `LuaManager.thread`; runner cũ không repoint field này → `IsMainThread()`
+  false → event bị `QueueEvent` vĩnh viễn (diag 2026-11-20). 0.2.1 wire
+  `LuaManager.thread` vào thread của runner + thêm regression spec
+  `trigger_event_spec` phía testkit. Suite zul giữ real-dispatch specs
+  (OnGameBoot/OnInitWorld) như pin thường trực của fix.
+- **Ctx suy ra từ `isServer()`/`isClient()` không dùng được ở Gate 2**:
+  statics thật đọc `GameServer.server`/`GameClient.client` — không bao giờ
+  boot → luôn false bất kể `--ctx`. Ctx chỉ quan sát được qua
+  `__PZ_MOD_INFO.ctx`; assertion chấp nhận giá trị hợp lệ (sp/client/server).
 
 ## Deliverables
 
@@ -118,7 +125,7 @@ TESTS\run_gate2.cmd --ctx server        :: extra args forward thẳng PzKahluaRu
 | `specs/zul_init_spec.lua`    | `zul2/zul_init.lua`: boot chain qua `Events.X._fire()` |
 | `specs/zul_print_hook_spec.lua` | `zul2/zul_print_hook.lua`: mode dispatch, buffering/flush/rotation, Mechanism B attribution, latch, conflict check |
 | `specs_gate2/zul_gate2_load_spec.lua`        | Gate 2: mod auto-exec parity trên Kahlua thật (`__PZ_MOD_INFO`, require identity, hook install) |
-| `specs_gate2/zul_gate2_boot_spec.lua`        | Gate 2: boot chain trực tiếp qua API thật (sandbox mapping, unloaded guard) |
+| `specs_gate2/zul_gate2_boot_spec.lua`        | Gate 2: boot chain trực tiếp qua API thật (sandbox mapping, unloaded guard) + real dispatch (OnGameBoot/OnInitWorld) |
 | `specs_gate2/zul_gate2_print_hook_spec.lua`  | Gate 2: print hook smoke trên Kahlua thật |
 | `TESTING.md`             | File này                                            |
 
