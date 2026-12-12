@@ -1,0 +1,5 @@
+# Umbrella Lua stubs: release tag 42.22.0 (no pre-release), commit c36cfa25ead83a85c564dd7359ff3c957c43675b
+[submodule ".libraries"]
+	path = .libraries
+	url = https://github.com/PZ-Umbrella/Umbrella.git
+	shallow = true
