@@ -4,7 +4,7 @@
         "title": "ZUL - Zomboid Unified Logging",
         "id": 3653948326,
         "visibility": "public",
-        "tags": ["Build 42", "Framework", "Misc", "QoL"]
+        "tags": ["Build 42", "Framework", "Misc"]
     },
     "excludes": ["zul_test", "zul_test_guardrails", "zul_test_performance"],
     "mods": {
