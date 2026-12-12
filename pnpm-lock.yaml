@@ -18,8 +18,8 @@ importers:
         specifier: ^2.1.2
         version: 2.1.3
       pz_lua_testkit:
-        specifier: 0.2.1-rc.202611211738
-        version: 0.2.1-rc.202611211738
+        specifier: 0.3.1-rc.202612130012
+        version: 0.3.1-rc.202612130012
 
 packages:
 
@@ -375,8 +375,8 @@ packages:
   proxy-from-env@1.1.0:
     resolution: {integrity: sha512-D+zkORCbA9f1tdWRK0RaCR3GPv50cMxcrz4X8k5LTSUD1Dkw47mKJEZQNunItRTkWwgtaUSo1RVFRIG9ZXiFYg==}
 
-  pz_lua_testkit@0.2.1-rc.202611211738:
-    resolution: {integrity: sha512-ngcCVKBwyFq/Lkq65MqI/bRiNiXO3KNAZV1e/UBDlPAy5jQdqdo0lfOPTMIZGEUeAzW2lkpyUsSJ960ZWmI6wg==}
+  pz_lua_testkit@0.3.1-rc.202612130012:
+    resolution: {integrity: sha512-RwvwAqb7/FWLKD39LlfHicIvWYmJKzTolpDNp5mD2gHHa6lvq1ib2eSJMAuTp5ThzMWNppWZe9egAGl7To0lXw==}
 
   readable-stream@2.3.8:
     resolution: {integrity: sha512-8p0AUk4XODgIewSi0l8Epjs+EVnWiK7NoDIEGU0HhE7+ZyY8D1IMY7odu5lRrFXGg71L15KG8QrPmum45RTtdA==}
@@ -786,7 +786,7 @@ snapshots:
 
   proxy-from-env@1.1.0: {}
 
-  pz_lua_testkit@0.2.1-rc.202611211738: {}
+  pz_lua_testkit@0.3.1-rc.202612130012: {}
 
   readable-stream@2.3.8:
     dependencies:

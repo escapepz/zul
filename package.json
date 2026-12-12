@@ -19,6 +19,6 @@
         "@johnnymorganz/stylua-bin": "^2.3.1",
         "@ls-lint/ls-lint": "^2.3.1",
         "lefthook": "^2.1.2",
-        "pz_lua_testkit": "0.2.1-rc.202611211738"
+        "pz_lua_testkit": "0.3.1-rc.202612130012"
     }
 }
