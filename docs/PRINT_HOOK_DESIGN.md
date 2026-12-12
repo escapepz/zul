@@ -1,218 +1,218 @@
-# Design: Print Hook — chặn `print` toàn cục → file log (ZUL v1.3.0)
+# Design: Print Hook — intercepting the global `print` → file log (ZUL v1.3.0)
 
-> **TRẠNG THÁI: FINAL — mọi câu hỏi đã đóng (builder check 7/7), chờ user approve để sang
+> **STATUS: FINAL — every question has been closed (builder check 7/7), waiting for the user to approve moving on to
 > writing-plans.** Worktree `<worktree>`,
-> branch `feat/print-hook`, base ece44c0. Doc này thay cho draft
-> `docs/PRINT_HOOK_DESIGN.md` (đã xoá).
+> branch `feat/print-hook`, base ece44c0. This doc replaces the draft
+> `docs/PRINT_HOOK_DESIGN.md` (deleted).
 
 ## 1. Intent & why
 
-Các mod spam `print()` ("print evil") gây lag trên MP server (mỗi print = 1 Java call qua
-stdout proxy → console.txt) và làm console.txt thành đống khó tra. ZUL sẽ hook global
-`print`, đưa output vào **file log thay vì console**, tách file theo mod nguồn khi xác định
-được, với nguyên tắc **không bao giờ mất log**: mọi failure degrade về lớp dưới, không drop,
-không throw vào code của mod gọi print.
+Mods that spam `print()` ("print evil") cause lag on an MP server (each print = 1 Java call via
+the stdout proxy → console.txt) and turn console.txt into a pile that is hard to look through. ZUL will hook the global
+`print`, putting output into **a log file instead of the console**, splitting the file by source mod when it can be
+identified, with the principle **of never losing a log**: every failure degrades to the layer below, no dropping,
+no throwing into the code of the mod calling print.
 
 ## 2. Goals / Non-goals / Anti-goals
 
 **Goals**
-- Unified sink luôn hoạt động (default on): mọi `print` → 1 file log thay vì console.
-- Per-mod attribution (opt-in): file riêng per mod, dùng mod ID.
-- Chi phí per-print ở Unified mode ≤ chi phí vanilla print.
-- Lever giảm lag mạnh: `GlobalLogLevel ≥ WARN` → print bị drop hẳn (tận dụng gate có sẵn).
-- Chạy đủ SP + MP client + dedicated server (file `shared/`).
+- Unified sink always operates (default on): every `print` → 1 log file instead of the console.
+- Per-mod attribution (opt-in): a separate file per mod, using the mod ID.
+- Per-print cost in Unified mode ≤ vanilla print cost.
+- Strong lag-reduction lever: `GlobalLogLevel ≥ WARN` → print is dropped outright (taking advantage of the existing gate).
+- Runs across SP + MP client + dedicated server (file `shared/`).
 
 **Non-goals**
-- Không chặn `DebugLog`/Java-side logging (bypass hoàn toàn).
-- Không chặn mod cache `local print = print` trước khi ZUL load (load order — user quyết).
-- Không thay đổi `ZUL.logImpl`/public API của ZUL.
-- Không làm UI xem log; không quản lý log multi-session (file session-scoped là by design).
+- Does not intercept `DebugLog`/Java-side logging (bypassed completely).
+- Does not intercept a mod that caches `local print = print` before ZUL loads (load order — the user decides).
+- Does not change `ZUL.logImpl`/the public API of ZUL.
+- Does not make a log-viewing UI; does not manage multi-session logs (the session-scoped file is by design).
 
-**Anti-goals (vi phạm = thất bại dù kỹ thuật chạy được)**
-- Throw lỗi vào code của mod gọi print.
-- Mutate global state của game khi chạy hot path (điểm từng gần giết Mechanism A — xem §4).
-- Chi phí per-print vượt vanilla khi attribution không được opt-in.
+**Anti-goals (a violation = a failure even though it technically works)**
+- Throwing an error into the code of the mod calling print.
+- Mutating the global state of the game when running the hot path (the point that once nearly killed Mechanism A — see §4).
+- Per-print cost exceeding vanilla when attribution is not opted in.
 
 ## 3. Constraints
 
-- Kahlua2 Lua 5.1: không `debug.*`, không `_G`, không `os.*`/`io.*`; `select`/`table.wipe` OK.
-- AGENTS.md là authority: StyLua 100 col / 4-space / LF; filename `snake_case.lua`; localize
-  stdlib/Java globals; counter riêng không `#t`; event idempotent; không chạy build/lint/watch
-  khi user không yêu cầu; không test framework → verification in-game qua `pnpm watch`.
-- API phải tra Umbrella (`.libraries/library`) trước khi dùng.
+- Kahlua2 Lua 5.1: no `debug.*`, no `_G`, no `os.*`/`io.*`; `select`/`table.wipe` OK.
+- AGENTS.md is the authority: StyLua 100 col / 4-space / LF; filename `snake_case.lua`; localize
+  stdlib/Java globals; own counter, not `#t`; event idempotent; do not run build/lint/watch
+  when the user does not ask for it; no test framework → verification in-game via `pnpm watch`.
+- API must be looked up in Umbrella (`.libraries/library`) before use.
 
-## 4. Engine facts đã verify (decompiled source, 3 round ask-expert)
+## 4. Engine facts verified (decompiled source, 3 ask-expert rounds)
 
-| # | Fact | Nguồn |
+| # | Fact | Source |
 |---|---|---|
-| F1 | `debug` lib không tồn tại (`LuaManager.java:96-115,1095`) | [src] |
-| F2 | **Chunkname vs prototype fields** (CORRECTED in-game run 2, 2026-11-12): `getFilenameOfCallframe` trả `prototype.filename` = `FuncState.currentfullFile` = **FULL PATH** dạng `"media/lua/shared/x.lua"` (separator `/`), KHÔNG phải basename — basename nằm ở `prototype.file` = `currentFile` (:1352); chunkname basename chỉ là arg truyền vào `loadis` (:1369); null khi Java frame (:6285-6288). Bằng chứng: run 2 `callframeOk=false, mapLegOk=true` khi so sánh thẳng với basename; `toString2` verbatim làm `filename:replace("/", File.separator)` + check `contains("\mods\")` — chỉ hợp lệ nếu filename là path. Mọi so sánh/probe phải derive basename (helper `basenameOf` trong hook) | [src verbatim + in-game] |
-| F3 | Callframe APIs KHÔNG gate `Core.debug`, chạy production: `getCurrentCoroutine` (:3711-3714), `getCallframeTop` (:6512), `getCoroutineCallframeStack(c,n)` (:6537-6540) | [src] |
-| F4 | Thread caveat: `getCurrentCoroutine` hardcode `LuaManager.thread` (:3713) → cần self-validate | [src] |
-| F5 | `writeLog(name, logs)` = per-name file: `<cache>/Logs/[ts]_<sanitized-name>.txt`, PrintStream **flush mỗi call**, không ra console.txt, format `[dd-MM-yy HH:mm:ss.SSS] <logs> .` (multi-line đi nguyên xi 1 record), cap 10000 KB recreate mất cũ, `FileName.sanitize` lo ký tự (`LuaManager.java:7744-7747`, `LoggerManager/ZLogger`) | [src] |
-| F6 | `getFileWriter` whitelist `{ini,cfg,txt,log,json}`, tự mkdirs parent, PrintWriter không autoFlush, **không có flush() cho Lua** → không dùng | [src] |
-| F7 | **`LuaClosure.toString2` (nằm dưới `getLuaStackTrace`) MUTATE `PauseBuggedModList`** (`LuaClosure.java:41-69`): mỗi frame mod → `rawset(mod.getName(), true)` → vanilla pause-screen gắn cờ bugged mod. Tag = `Mod.getName()` = display name từ `mod.info` (translation-able, ≠ ID). Hai format khác nhau: ` | MOD: <name>` (toString2) vs `(MOD:<name>)` (StackTraceElement) | [src, verbatim] |
-| F8 | `loadstring` không expose cho Lua — probe `type(loadstring)` trước khi gọi | [src] |
-| F9 | `Events.OnSave` tồn tại; `getTimestampMs`, `select` safe | [stub/src] |
+| F1 | `debug` lib does not exist (`LuaManager.java:96-115,1095`) | [src] |
+| F2 | **Chunkname vs prototype fields** (CORRECTED in-game run 2, 2026-11-12): `getFilenameOfCallframe` returns `prototype.filename` = `FuncState.currentfullFile` = **FULL PATH** of the form `"media/lua/shared/x.lua"` (separator `/`), NOT basename — the basename lies in `prototype.file` = `currentFile` (:1352); the chunkname basename is only the arg passed into `loadis` (:1369); null for a Java frame (:6285-6288). Evidence: run 2 gave `callframeOk=false, mapLegOk=true` when comparing directly against basename; `toString2` verbatim does `filename:replace("/", File.separator)` + check `contains("\mods\")` — only valid if filename is a path. Every comparison/probe must derive the basename (helper `basenameOf` in the hook) | [src verbatim + in-game] |
+| F3 | Callframe APIs are NOT gated by `Core.debug`, they run in production: `getCurrentCoroutine` (:3711-3714), `getCallframeTop` (:6512), `getCoroutineCallframeStack(c,n)` (:6537-6540) | [src] |
+| F4 | Thread caveat: `getCurrentCoroutine` hardcodes `LuaManager.thread` (:3713) → need to self-validate | [src] |
+| F5 | `writeLog(name, logs)` = per-name file: `<cache>/Logs/[ts]_<sanitized-name>.txt`, PrintStream **flushes each call**, does not go to console.txt, format `[dd-MM-yy HH:mm:ss.SSS] <logs> .` (multi-line goes intact as 1 record), cap 10000 KB recreate loses the old one, `FileName.sanitize` handles the characters (`LuaManager.java:7744-7747`, `LoggerManager/ZLogger`) | [src] |
+| F6 | `getFileWriter` whitelists `{ini,cfg,txt,log,json}`, itself mkdirs the parent, PrintWriter without autoFlush, **no flush() for Lua** → do not use | [src] |
+| F7 | **`LuaClosure.toString2` (located under `getLuaStackTrace`) MUTATES `PauseBuggedModList`** (`LuaClosure.java:41-69`): every mod frame → `rawset(mod.getName(), true)` → the vanilla pause-screen attaches the bugged mod flag. Tag = `Mod.getName()` = display name from `mod.info` (translation-able, ≠ ID). Two different formats: ` | MOD: <name>` (toString2) vs `(MOD:<name>)` (StackTraceElement) | [src, verbatim] |
+| F8 | `loadstring` is not exposed to Lua — probe `type(loadstring)` before calling | [src] |
+| F9 | `Events.OnSave` exists; `getTimestampMs`, `select` safe | [stub/src] |
 
-## 5. Approaches (đã laid out, user đã chọn)
+## 5. Approaches (laid out, the user chose)
 
-Ba cách xây attribution, sàn chung là unified sink (mọi cách đều rơi về unified khi fail):
+Three ways to build attribution, the common floor is the unified sink (every approach falls back to unified when it fails):
 
-| Cách | Cơ chế | Ưu | Nhược |
+| Approach | Mechanism | Pros | Cons |
 |---|---|---|---|
-| **A. Parse `MOD:` từ `getLuaStackTrace`** | trace string per print | code ngắn, "native mod tag" | đắt (full-stack string mỗi print); format từng là [inference] |
-| **B. Callframe walk + lazy map** | `getCurrentCoroutine` + `getCallframeTop` + walk ≤5 frame + `getFilenameOfCallframe` → basename → map qua `getModFileReader` probe | rẻ (~2-6 Java calls, không build string), verified production-safe, tự validate thread | basename collision → ambiguous → unified; ~80 dòng map code |
-| **C. Hybrid probe A→B** | runtime probe chọn A, fail thì B | "A rẻ code" nếu format ổn | 2 code paths + 2 failure surfaces |
+| **A. Parse `MOD:` from `getLuaStackTrace`** | trace string per print | short code, "native mod tag" | expensive (full-stack string every print); format was once [inference] |
+| **B. Callframe walk + lazy map** | `getCurrentCoroutine` + `getCallframeTop` + walk ≤5 frames + `getFilenameOfCallframe` → basename → map via `getModFileReader` probe | cheap (~2-6 Java calls, no string building), verified production-safe, self-validates the thread | basename collision → ambiguous → unified; ~80 lines of map code |
+| **C. Hybrid probe A→B** | runtime probe chooses A, B if it fails | "A is cheap in code" if format is OK | 2 code paths + 2 failure surfaces |
 
-**Quá trình quyết định (ghi nguyên vẹn):** user ban đầu chọn C (hybrid) và yêu cầu kiểm tra
-tính an toàn của A. Round 3 decompile được jar kahlua và **VETO A**: (1) `toString2` mutate
-`PauseBuggedModList` — per-print sẽ gắn cờ bugged cho mọi mod hay print (anti-goal §2);
-(2) tag là display name ≠ mod ID → collision + translation drift, không validate được ngược;
-(3) hai format khác nhau theo code path. User xác nhận flip về **B-only**.
+**Decision process (recorded in full):** the user initially chose C (hybrid) and asked to check
+the safety of A. Round 3 decompiled the kahlua jar and **VETOED A**: (1) `toString2` mutates
+`PauseBuggedModList` — per-print it will flag every mod that often prints as bugged (anti-goal §2);
+(2) the tag is the display name ≠ mod ID → collision + translation drift, cannot be validated in reverse;
+(3) two formats differ by code path. The user confirmed the flip to **B-only**.
 
-**Đã chọn: B-only.** A bị loại hoàn toàn (kể cả làm fallback — cùng side effect per-print).
+**Chosen: B-only.** A is eliminated entirely (including as a fallback — the same side effect per-print).
 
-## 6. The how — phần đã quyết định
+## 6. The how — the decided part
 
-### 6.1 Modes (sandbox option — user đã chọn enum)
+### 6.1 Modes (sandbox option — the user chose the enum)
 
-`ZUL.PrintHookMode` enum: `1=Disabled, 2=Unified (default), 3=PerMod`. Fallback-to-unified là
-bắt buộc (kiến trúc, không phải option).
+`ZUL.PrintHookMode` enum: `1=Disabled, 2=Unified (default), 3=PerMod`. Fallback-to-unified is
+mandatory (architecture, not an option).
 
-| Mode | Hành vi |
+| Mode | Behavior |
 |---|---|
-| 1 | print → `vanillaPrint` (như vanilla) |
-| 2 | mọi print → buffer → `writeLog("ZUL_Prints", chunk)` — không gọi attribution |
+| 1 | print → `vanillaPrint` (like vanilla) |
+| 2 | every print → buffer → `writeLog("ZUL_Prints", chunk)` — does not call attribution |
 | 3 | B walk → modID → `writeLog(modID, chunk)`; B fail/ambiguous/broken → unified sink |
 
 ### 6.2 Install & anti-recursion
 
-- File mới `zul_print_hook.lua` (shared/, sort sau `zul_init.lua` → mọi env chạy, cài hook
-  tại top-level = sớm nhất).
-- `vanillaPrint = print` capture **1 lần**, guard `ZUL._printHookInstalled`, giữ gốc trên
-  `ZUL._vanillaPrint` (hot-reload không double-wrap).
-- `print = hookedPrint` gán trực tiếp global (KHÔNG qua `_G`).
-- `_log(usePrint=true)` trong `zul.lua` đổi sang `vanillaPrint` để `ZUL.log` giữ nghĩa console.
-- Hook body bọc `pcall`; lỗi → passthrough `vanillaPrint` (không throw vào caller).
-- Hook KHÔNG BAO GIỜ gọi `print`; mọi ghi đi qua buffer → `writeLog`.
+- New file `zul_print_hook.lua` (shared/, sorts after `zul_init.lua` → runs in every env, installs the hook
+  at top-level = earliest).
+- `vanillaPrint = print` captured **1 time**, guard `ZUL._printHookInstalled`, keep the original on
+  `ZUL._vanillaPrint` (hot-reload does not double-wrap).
+- `print = hookedPrint` assigned directly to the global (NOT via `_G`).
+- `_log(usePrint=true)` in `zul.lua` switches to `vanillaPrint` so that `ZUL.log` keeps the console meaning.
+- Hook body wrapped in `pcall`; an error → passthrough `vanillaPrint` (no throwing into the caller).
+- The hook NEVER calls `print`; every write goes through the buffer → `writeLog`.
 
-### 6.3 Hot path (Unified & PerMod dùng chung)
+### 6.3 Hot path (shared by Unified & PerMod)
 
-- Format như vanilla: `tostring` từng arg, join `"\t"` (`select("#", ...)`).
-- Buffer per-sink: map `sinkName → {n, lines...}`, counter riêng (không `#t`), tái dùng table.
-- **Flush triggers (builder-check Q6 — call của author):** print path CHỈ check counter
-  `n >= 100` (không gọi Java); time check `getTimestampMs() - lastFlushMs >= 2000` nằm
-  **độc quyền trong OnTick-flusher** → per-print không tốn thêm Java call nào ngoài vanilla.
-- Flusher event: **`Events.OnTickEvenPaused`** (throttle getTimestampMs 2s, early-return khi
-  rỗng) thay vì OnTick — phủ cả pause; [builder-check Q3] main-menu/MP-quit-to-desktop vẫn
-  có thể mất ≤ buffer cuối (không có sự kiện exit đã verify) — ghi rõ trong README, giới hạn
-  được chấp nhận #4.
-- **Flush failure policy [builder-check Q7 — call của author]:** `writeLog` gọi trong pcall;
-  fail → degrade chunk qua `vanillaPrint` một lần + clear buffer (rate bị giới hạn bởi nhịp
-  flusher 2s — không spam console per print, không mất dòng, memory bounded).
-- Flush = **1 call `writeLog(<sinkName>, <chunk đa dòng>)`** (F5: per-name file, flush
-  Java-side mỗi call — batching đưa N×flush/2s về 1×flush/2s; đây là điểm giảm lag chính).
-- **Gate [builder-check Q1 — call của author]:** print gate đọc `globalLogLevel` TRỰC TIẾP
-  (`INFO >= (globalLogLevel or defaultLevel)`), **không đi qua `shouldApplySandboxSettings`**
-  — nếu không, server có include list sẽ làm lever `GlobalLogLevel ≥ WARN → drop` chết âm thầm
-  (vì pseudo-name "ZUL.Prints" không thuộc include list). Include/exclude list chỉ quyết định
-  **capture vs passthrough** (qua modID ở §6.4), không quyết định level gate. Gate chạy
-  **trước attribution** trong PerMod (drop sớm = rẻ nhất).
-- Format quirk chấp nhận (F5): chỉ dòng đầu record có timestamp, có ` .` cuối chunk,
-  file session-scoped theo StartupTimeStamp, cap 10MB recreate mất cũ.
+- Format like vanilla: `tostring` each arg, join `"\t"` (`select("#", ...)`).
+- Buffer per-sink: map `sinkName → {n, lines...}`, own counter (not `#t`), reuse the table.
+- **Flush triggers (builder-check Q6 — the author's call):** the print path ONLY checks the counter
+  `n >= 100` (no Java call); the time check `getTimestampMs() - lastFlushMs >= 2000` lies
+  **exclusively in the OnTick-flusher** → per-print costs no additional Java call beyond vanilla.
+- Flusher event: **`Events.OnTickEvenPaused`** (throttle getTimestampMs 2s, early-return when
+  empty) instead of OnTick — covers pause too; [builder-check Q3] main-menu/MP-quit-to-desktop still
+  may lose ≤ the last buffer (no verified exit event) — stated clearly in the README, accepted
+  limitation #4.
+- **Flush failure policy [builder-check Q7 — the author's call]:** `writeLog` is called in pcall;
+  fail → degrade the chunk via `vanillaPrint` once + clear the buffer (the rate is limited by the
+  2s flusher cadence — no console spam per print, no lost lines, memory bounded).
+- Flush = **1 call `writeLog(<sinkName>, <chunk multi-line>)`** (F5: per-name file, flush
+  Java-side each call — batching brings N×flush/2s down to 1×flush/2s; this is the main lag-reduction point).
+- **Gate [builder-check Q1 — the author's call]:** the print gate reads `globalLogLevel` DIRECTLY
+  (`INFO >= (globalLogLevel or defaultLevel)`), **does not go through `shouldApplySandboxSettings`**
+  — otherwise, a server with an include list will make the lever `GlobalLogLevel ≥ WARN → drop` die silently
+  (because the pseudo-name "ZUL.Prints" is not in the include list). The include/exclude list only decides
+  **capture vs passthrough** (via modID in §6.4), does not decide the level gate. The gate runs
+  **before attribution** in PerMod (early drop = the cheapest).
+- Accepted format quirk (F5): only the first line of the record has a timestamp, there is ` .` at the end of the chunk,
+  file session-scoped by StartupTimeStamp, cap 10MB recreate loses the old one.
 
 ### 6.4 Attribution Mechanism B (PerMod mode)
 
-- **Thứ tự xử lý mỗi print (PerMod):** passthrough check (`shouldApplySandboxSettings(modID)`
-  — chỉ khi modID đã attribute được) → gate global (§6.3) → attribution → sink.
-  Chờ: passthrough cần modID, gate cần trước attribution để drop sớm → thực thi: gate global
-  chạy trước (drop mọi print bị level chặn, kể cả của excluded mod? KHÔNG — excluded mod đi
-  passthrough vanillaPrint bỏ qua gate) → thứ tự thực: (1) nếu line đã biết thuộc mod
-  excluded → passthrough; vì modID chỉ biết sau attribution, thực thi thực tế: gate global
-  trước → attribution → nếu excluded → passthrough lại qua vanillaPrint. **Chi tiết order
-  này để builder chốt trong khi giữ nguyên semantics: excluded mod không bao giờ bị gate
-  drop, mọi print không pass gate không tốn chi phí attribution.**
-- Walk: `coro = getCurrentCoroutine()` → `top = getCallframeTop(coro)` → duyệt
-  `getCoroutineCallframeStack(coro, i)` từ `top-1` giảm dần, **cap 5 frame**: skip frame
-  Java (`getFilenameOfCallframe` = nil, F2) + skip frame chunkname của hook → basename đầu tiên.
-- **Self-validate (F4):** walk phải gặp ≥1 frame chunkname `"zul_print_hook.lua"`; không →
-  `attributionBroken` flag (không thử lại trong session) → unified.
-- **Lazy map basename→modID:** cache `basename → modID|false`; miss → duyệt
+- **Processing order for each print (PerMod):** passthrough check (`shouldApplySandboxSettings(modID)`
+  — only when modID has been attributed) → global gate (§6.3) → attribution → sink.
+  Wait: passthrough needs modID, the gate needs to come before attribution to drop early → execution: global gate
+  runs first (drop every print blocked by level, including those of an excluded mod? NO — an excluded mod goes
+  through passthrough vanillaPrint, skipping the gate) → the actual order: (1) if the line is already known to belong to an excluded
+  mod → passthrough; because modID is only known after attribution, the actual execution: global gate
+  first → attribution → if excluded → passthrough again via vanillaPrint. **These order
+  details are left to the builder to finalize while keeping the semantics unchanged: an excluded mod is never gate
+  dropped, every print that does not pass the gate incurs no attribution cost.**
+- Walk: `coro = getCurrentCoroutine()` → `top = getCallframeTop(coro)` → iterate over
+  `getCoroutineCallframeStack(coro, i)` from `top-1` descending, **cap 5 frames**: skip
+  Java frames (`getFilenameOfCallframe` = nil, F2) + skip the hook's chunkname frame → the first basename.
+- **Self-validate (F4):** the walk must meet ≥1 frame with chunkname `"zul_print_hook.lua"`; if not →
+  `attributionBroken` flag (not retried within the session) → unified.
+- **Lazy map basename→modID:** cache `basename → modID|false`; miss → iterate over
   `getActivatedMods()` (strip `\` prefix B42) → probe
   `getModFileReader(modID, "media/lua/<shared|client|server>/<basename>", false)`;
-  đếm owner: 1 = owner, ≥2 = ambiguous (cache false), 0 = unknown (cache false).
-  Chi phí O(#mods × 3) mỗi basename lạ, đúng 1 lần. [builder-check Q2 — call của author]
-  Matching include/exclude + check `== "ZUL"` chuẩn hóa **case-insensitive** (phòng lệch
-  hoa-thường giữa mod.info và input user); Phase 0 thêm sanity probe `getModFileReader`
-  với 1 modID đã biết (nếu trả nil cho mọi mod đã kích hoạt → map leg chết → PerMod tự
-  degrade unified, không im lặng).
+  count owners: 1 = owner, ≥2 = ambiguous (cache false), 0 = unknown (cache false).
+  Cost O(#mods × 3) per strange basename, exactly 1 time. [builder-check Q2 — the author's call]
+  Matching include/exclude + check `== "ZUL"` normalized **case-insensitive** (guarding against
+  case differences between mod.info and user input); Phase 0 adds a sanity probe `getModFileReader`
+  with 1 known modID (if it returns nil for every activated mod → the map leg is dead → PerMod itself
+  degrades to unified, not silent).
 - **Passthrough:** `shouldApplySandboxSettings(modID) == false` (exclude list / include
-  list không chứa / chính ZUL) → `vanillaPrint(...)`. Unattributed/ambiguous → unified qua
-  gate `"ZUL.Prints"`-tương đương (gate global trực tiếp).
-- **Per-mod sink = `writeLog(sinkNameFor(modID), chunk)`** — F5 cho free: session-scoped,
-  cap 10MB. [builder-check Q5 — user chọn] **Sink riêng** tách print thô khỏi file log cấu
-  trúc ZUL API (`writeLog(modID)`) của cùng mod — lý do kỹ thuật: file print có thể hit cap
-  10MB recreate mà không kéo theo mất log cấu trúc. **Normalize tên file (hardening,
-  2026-11-12):** `sinkNameFor` Lua-side giữ `[A-Za-z0-9_-]` (ký tự lạ → `_`), cap 48 ký tự,
-  cache per modID — tên file ASCII-predictable bất chấp charset của ZLogger PrintStream;
-  Java `FileName.sanitize` vẫn là lưới cuối. Hai modID normalize về cùng key → chung 1 file
-  (trộn dòng, không mất log) — chấp nhận.
+  list does not contain / ZUL itself) → `vanillaPrint(...)`. Unattributed/ambiguous → unified via
+  a `"ZUL.Prints"`-equivalent gate (direct global gate).
+- **Per-mod sink = `writeLog(sinkNameFor(modID), chunk)`** — F5 gives this for free: session-scoped,
+  cap 10MB. [builder-check Q5 — the user's choice] **A separate sink** separates raw print from the structured log file
+  of the ZUL API (`writeLog(modID)`) of the same mod — technical reason: the print file can hit the cap
+  10MB recreate without dragging the structured log down with it. **Normalize file names (hardening,
+  2026-11-12):** `sinkNameFor` Lua-side keeps `[A-Za-z0-9_-]` (strange characters → `_`), cap 48 characters,
+  cache per modID — ASCII-predictable file names regardless of the charset of the ZLogger PrintStream;
+  Java `FileName.sanitize` is still the last net. Two modIDs normalizing to the same key → share 1 file
+  (mixed lines, no lost log) — accepted.
 
 ### 6.5 Phase 0 probes
 
 - `type(loadstring)` / `type(debug)` — informational (F8).
-- B probe (in-world, refresh theo **cùng 5-event chain như `initializeZUL`** — OnGameBoot,
-  OnInitGlobalModData, OnInitWorld, OnGameStart, OnServerStarted — [builder-check Q4] vì
-  OnGameStart không fire trên dedicated server): `getCurrentCoroutine()` non-nil?
-  `getCallframeTop` ok? walk có thấy frame hook? Fail → attribution off → unified.
+- B probe (in-world, refreshes on **the same 5-event chain as `initializeZUL`** — OnGameBoot,
+  OnInitGlobalModData, OnInitWorld, OnGameStart, OnServerStarted — [builder-check Q4] because
+  OnGameStart does not fire on a dedicated server): `getCurrentCoroutine()` non-nil?
+  `getCallframeTop` ok? does the walk see the hook frame? Fail → attribution off → unified.
 - Map-leg sanity (builder-check Q2): `getModFileReader(modID, "media/lua/shared/zul.lua",
-  false)` với chính modID "zul" — nil → leg chết → PerMod degrade unified (không im lặng).
+  false)` with the modID "zul" itself — nil → the leg is dead → PerMod degrades to unified (not silent).
 
 ### 6.6 Sandbox option plumbing (Task 1)
 
-- `zul.lua`: `printHookMode = nil` vào `ZUL.sandboxOptions`; `loadSandboxOptions` đọc
+- `zul.lua`: `printHookMode = nil` added to `ZUL.sandboxOptions`; `loadSandboxOptions` reads
   `SandboxVars.ZUL.PrintHookMode` (enum 1-3) → map `[1]="off",[2]="unified",[3]="permod"`
-  (pattern `levelMap` hiện có); nil → hook mặc định "unified".
+  (the existing `levelMap` pattern); nil → the hook defaults to "unified".
 - `sandbox-options.txt` + `translate/en/sandbox.json` + `sandbox_en.txt`: label
-  "Print Hook Mode", tooltip 3 giá trị, `Sandbox_ZUL_PrintHookMode_option1..3`.
+  "Print Hook Mode", tooltip of 3 values, `Sandbox_ZUL_PrintHookMode_option1..3`.
 
 ## 7. Left to the builder
 
-- Bố cục internal của `zul_print_hook.lua` (thứ tự local/upvalue, tên biến nội bộ) — theo
+- Internal layout of `zul_print_hook.lua` (order of local/upvalue, internal variable names) — following
   convention AGENTS.md §9.
-- Nội dung cụ thể scenario `zul_test_print_hook.lua` (top-level print, event print,
-  `local print` bypass demo, nil/table/đa arg, basename collision giả lập) — theo pattern
-  pcall-require của `zul_test_guardrails`.
-- Wording README/changelog, điều chỉnh tham số buffer nếu benchmark (`zul_test_performance`)
-  cho thấy cần.
+- Specific content of the `zul_test_print_hook.lua` scenario (top-level print, event print,
+  `local print` bypass demo, nil/table/multiple args, simulated basename collision) — following the
+  pcall-require pattern of `zul_test_guardrails`.
+- Wording README/changelog, adjusting the buffer parameters if the benchmark (`zul_test_performance`)
+  shows it is needed.
 
-## 8. Verification (in-game, user chạy qua `pnpm watch`)
+## 8. Verification (in-game, the user runs it via `pnpm watch`)
 
-1. SP: `Zomboid\Logs\<ts>_ZUL_Prints.txt` nhận dòng; console.txt bớt print; format đúng.
-2. PerMod (KHÔNG `-debug`): print của zul_test → `<ts>_zul_test_prints.txt`; tag fail → unified.
-3. Disabled → vanilla; `ZUL.log` vẫn console; hot reload không double-wrap.
-4. Dedicated server: file log server-side + flush khi save.
-5. Benchmark trước/sau bằng `zul_test_performance` (Unified mode phải ≤ vanilla print).
+1. SP: `Zomboid\Logs\<ts>_ZUL_Prints.txt` receives lines; console.txt has fewer prints; format is correct.
+2. PerMod (NO `-debug`): prints from zul_test → `<ts>_zul_test_prints.txt`; tag fail → unified.
+3. Disabled → vanilla; `ZUL.log` still goes to the console; hot reload does not double-wrap.
+4. Dedicated server: server-side log file + flush on save.
+5. Benchmark before/after with `zul_test_performance` (Unified mode must be ≤ vanilla print).
 
 ## 9. Builder check — outcomes
 
-Fresh builder (general-purpose subagent) đọc doc + AGENTS.md + zul.lua/zul_init.lua, trả
-7 câu. Phân loại theo quy trình brainstorming:
+A fresh builder (general-purpose subagent) reads the doc + AGENTS.md + zul.lua/zul_init.lua, answers
+7 questions. Classification per the brainstorming process:
 
-| Q | Câu hỏi | Phân loại | Resolution |
+| Q | Question | Classification | Resolution |
 |---|---|---|---|
-| Q1 | Gate `GlobalLogLevel` chết âm thầm khi server dùng include list; per-mod sink có gate không? | Minor — settled (call của author) | §6.3: gate đọc globalLogLevel trực tiếp, bypass `shouldApplySandboxSettings`; gate trước attribution; excluded mod passthrough không bao giờ bị gate |
-| Q2 | `getActivatedMods()` trả gì (id vs folder, casing)? `getModFileReader` nhận key đó không? | Minor — settled (call của author + probe) | §6.4/§6.5: strip `\` prefix; matching case-insensitive; sanity probe getModFileReader với "zul" tại Phase 0 — nil → PerMod degrade unified không im lặng |
-| Q3 | Flush coverage ngoài in-game unpaused (menu/pause/MP-quit) | Minor — settled (call của author) | §6.3: OnTickEvenPaused flusher; menu/MP-quit mất ≤ buffer cuối — ghi rõ trong README (giới hạn #4) |
-| Q4 | Probe re-run trên dedicated server (OnGameStart không fire) | Answered (project fact) | §6.5: 5-event chain như `initializeZUL` |
-| Q5 | Per-mod sink trùng file với `ZUL.logImpl` (print thô trộn log cấu trúc) | **THEIRS — đã trả lời** | User chọn sink riêng: `writeLog(modID .. "_prints", chunk)` — tách print khỏi log cấu trúc, bảo vệ log cấu trúc khỏi 10MB recreate của file print |
-| Q6 | Ai sở hữu time check 2s (anti-goal per-print cost) | Minor — settled (call của author) | §6.3: print path chỉ check counter; time check độc quyền ở flusher |
-| Q7 | Flush failure policy (memory unbounded vs console spam vs drop) | Minor — settled (call của author) | §6.3: pcall writeLog; fail → degrade chunk qua vanillaPrint + clear (rate giới hạn bởi nhịp flusher) |
+| Q1 | The `GlobalLogLevel` gate dies silently when a server uses an include list; does the per-mod sink have a gate? | Minor — settled (the author's call) | §6.3: the gate reads globalLogLevel directly, bypass `shouldApplySandboxSettings`; gate before attribution; excluded mod passthrough is never gated |
+| Q2 | What does `getActivatedMods()` return (id vs folder, casing)? Does `getModFileReader` accept that key? | Minor — settled (the author's call + probe) | §6.4/§6.5: strip `\` prefix; matching case-insensitive; sanity probe getModFileReader with "zul" at Phase 0 — nil → PerMod degrades to unified, not silent |
+| Q3 | Flush coverage outside in-game unpaused (menu/pause/MP-quit) | Minor — settled (the author's call) | §6.3: OnTickEvenPaused flusher; menu/MP-quit loses ≤ the last buffer — stated clearly in the README (limitation #4) |
+| Q4 | Probe re-run on a dedicated server (OnGameStart does not fire) | Answered (project fact) | §6.5: 5-event chain like `initializeZUL` |
+| Q5 | Per-mod sink shares a file with `ZUL.logImpl` (raw print mixes with the structured log) | **THEIRS — answered** | The user chose a separate sink: `writeLog(modID .. "_prints", chunk)` — separates print from the structured log, protects the structured log from the 10MB recreate of the print file |
+| Q6 | Who owns the 2s time check (anti-goal per-print cost) | Minor — settled (the author's call) | §6.3: the print path only checks the counter; the time check is exclusively in the flusher |
+| Q7 | Flush failure policy (memory unbounded vs console spam vs drop) | Minor — settled (the author's call) | §6.3: pcall writeLog; fail → degrade chunk via vanillaPrint + clear (rate limited by the flusher cadence) |
 
-- **Final-review note (spec trade-off, đã chốt):** §6.4's "excluded mod không bao giờ bị
-  gate-drop" và "print bị gate chặn không tốn chi phí attribution" loại trừ nhau —
-  passthrough cần modID mà chỉ attribution cung cấp được; plan chọn thứ tự
-  attribute → passthrough → gate, giữ nguyên ràng buộc đầu. Hệ quả: PerMod mode khi lever
-  được nâng, print bị gate chặn vẫn trả chi phí walk (rẻ: cap 5 frame, cache basename) —
-  không buffer, không writeLog.
+- **Final-review note (spec trade-off, finalized):** §6.4's "excluded mod is never
+  gate-dropped" and "a print blocked by the gate incurs no attribution cost" exclude each other —
+  passthrough needs modID, which only attribution can provide; the plan chooses the order
+  attribute → passthrough → gate, keeping the first constraint unchanged. Consequence: PerMod mode when the lever
+  is raised, a print blocked by the gate still pays the walk cost (cheap: cap 5 frames, cache basename) —
+  no buffer, no writeLog.
