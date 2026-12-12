@@ -10,6 +10,7 @@
         "generate:preview": "magick images/poster.png -resize 256x256 -filter Lanczos -define filter:blur=0.9 -strip -alpha off -depth 8 PNG24:images/preview.png",
         "generate:icon": "magick images/poster.png -resize 32x32 -filter Lanczos -define filter:blur=1.2 -strip -alpha off -depth 8 PNG24:images/icon.png",
         "setup:nonsteam": "if not defined ZOMBOID_CLIENT (echo Set ZOMBOID_CLIENT to the folder of your Zomboid install, then run again.& exit 1) else mklink /J \"%ZOMBOID_CLIENT%\\mods\\zul\" \"%CD%\\zul\"",
+        "setup:nonsteam:zul2": "if not defined ZOMBOID_CLIENT (echo Set ZOMBOID_CLIENT to the folder of your Zomboid install, then run again.& exit 1) else mklink /J \"%ZOMBOID_CLIENT%\\mods\\zul2\" \"%CD%\\zul2\"",
         "setup:nonsteam:test": "if not defined ZOMBOID_CLIENT (echo Set ZOMBOID_CLIENT to the folder of your Zomboid install, then run again.& exit 1) else mklink /J \"%ZOMBOID_CLIENT%\\mods\\zul_test\" \"%CD%\\zul_test\"",
         "setup:nonsteam:test:guardrails": "if not defined ZOMBOID_CLIENT (echo Set ZOMBOID_CLIENT to the folder of your Zomboid install, then run again.& exit 1) else mklink /J \"%ZOMBOID_CLIENT%\\mods\\zul_test_guardrails\" \"%CD%\\zul_test_guardrails\"",
         "setup:nonsteam:test:performance": "if not defined ZOMBOID_CLIENT (echo Set ZOMBOID_CLIENT to the folder of your Zomboid install, then run again.& exit 1) else mklink /J \"%ZOMBOID_CLIENT%\\mods\\zul_test_performance\" \"%CD%\\zul_test_performance\""
