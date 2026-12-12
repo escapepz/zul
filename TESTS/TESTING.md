@@ -49,7 +49,7 @@ TESTS\vendor\lua5.1\lua5.1.exe TESTS\run.lua --strict   :: strict pass
 - **Mod mode** (`TESTS/run.lua` RECIPE passes `mod = <repo>/zul2`): the mod
   auto-execs following engine `LoadDirBase` order (shared files, sorted) via
   contract require (`lua_path` dropped). `reset_per_test` is ON by default when there is
-  `mod` — per test the runner wipes the require cache + clears Events; specs
+  `mod` — per test runner wipe require cache + clear Events; specs
   re-capture `ZUL = require("zul")` / re-require `zul2/zul_init` +
   `zul2/zul_print_hook` in `before_each` → module state fresh per test.
   Specs are located in `TESTS/specs/` (explicit `specs` config — `TESTS/` is at the repo
