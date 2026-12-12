@@ -2,68 +2,68 @@
 
 ## Intent
 
-Chuyển suite gate1 của zul2 từ kiểu nạp "lua_path + require thủ công" sang
-**mod mode** của testkit (`overnight/phase3`): mod tự auto-exec theo thứ tự
-tải engine LoadDirBase thật, require đi qua contract require
-(`PzRequire`), và trạng thái module **mới per-test** qua
-`reset_per_test` (mặc định bật khi có `mod`). Mục tiêu: fidelity với in-game
-cao hơn và xóa lớp bug "state leak giữa các suite" (stale SandboxVars, buffer
-persist, latch one-shot) từ gốc thay vì vá từng chỗ.
+Move the gate1 zul2 suite from the loading style "lua_path + manual require" to
+**mod mode** of testkit (`overnight/phase3`): the mod itself auto-execs following the
+real engine LoadDirBase load order, require goes via contract require
+(`PzRequire`), and module state is **fresh per-test** via
+`reset_per_test` (on by default when `mod` is present). Goal: higher fidelity with in-game
+and remove the "state leak between the suites" bug class (stale SandboxVars, buffer
+persist, latch one-shot) at the root instead of patching each spot.
 
 ## Goals
 
-- `run.lua` config: `mod = <zul2>/`, bỏ `lua_path` (loader tự cấp require
-  roots), giữ `stub_packs`/`stubs`/`specs`.
-- Per-test fresh module state: spec re-capture `ZUL` trong `before_each`
-  (`ZUL = require("zul")`) thay vì giữ cached module từ file-load time.
-- Xóa các workaround không còn cần thiết: prefix-match category
-  (`ZUL_Prints_2`), arm hook-stack trong init suite (notice latch), các
-  reset state thừa.
-- Suite green giữ nguyên ngữ nghĩa: 53 tests ×4 cấu hình (sp/client/server/
+- `run.lua` config: `mod = <zul2>/`, drop `lua_path` (the loader itself provides require
+  roots), keep `stub_packs`/`stubs`/`specs`.
+- Per-test fresh module state: spec re-capture `ZUL` in `before_each`
+  (`ZUL = require("zul")`) instead of keeping the cached module from file-load time.
+- Remove the workarounds that are no longer needed: prefix-match category
+  (`ZUL_Prints_2`), the arm hook-stack in the init suite (notice latch), the
+  redundant state resets.
+- The green suite keeps its meaning unchanged: 53 tests ×4 configurations (sp/client/server/
   strict).
 
 ## Non-goals
 
-- Không đụng code zul2 (`zul2/` giữ nguyên).
-- Không adopt Umbrella serve mode (đợi testkit Q10 migrate xong MAF/JASM).
-- Không đổi khối lượng test — chỉ thay đổi cơ chế nạp/reset.
+- Do not touch the zul2 code (`zul2/` stays unchanged).
+- Do not adopt Umbrella serve mode (wait for testkit Q10 to finish migrating MAF/JASM).
+- Do not change the test volume — only change the load/reset mechanism.
 
-## Approaches đã cân nhắc
+## Approaches considered
 
-1. **Giữ lua_path + require thủ công** (hiện trạng): chi phí 0 nhưng giữ
-   nguyên cả lớp state-leak workaround và thứ tự nạp không phải engine order.
-2. **Mod mode + specs ở `zul2/TESTS/`** (convention testkit): fidelity cao
-   nhất nhưng `TESTS/` nằm trong mod dir — rủi ro packaging workshop
-   (pzstudio build) và tách `tests/` khỏi self-contained.
-3. **Mod mode + specs giữ ở `tests/specs/`** (explicit `config.specs` thắng
-   TESTS default — đã đọc trong runner.lua step "load specs"): chọn cái này.
-   Self-contained `tests/`, không đụng packaging, vẫn nhận đủ engine order +
+1. **Keep lua_path + manual require** (the status quo): cost 0 but keeps
+   the entire state-leak workaround class and a load order that is not the engine order.
+2. **Mod mode + specs in `zul2/TESTS/`** (testkit convention): fidelity
+   is highest but `TESTS/` lies inside the mod dir — workshop packaging risk
+   (pzstudio build) and `tests/` separated from self-contained.
+3. **Mod mode + specs kept in `tests/specs/`** (explicit `config.specs` wins over
+   TESTS default — read in the runner.lua step "load specs"): choose this one.
+   Self-contained `tests/`, does not touch packaging, still gets the full engine order +
    per-test reset.
 
-## Các quyết định đã chốt
+## Finalized decisions
 
-- **D1** — specs giữ `tests/specs/`, truyền explicit `specs` trong config.
-- **D2** — print re-wrap: mod auto-exec + per-test reset khiến
-  `zul_print_hook` re-executes per test và wrap `print` chồng tầng (pzrequire
-  không restore pristine print). Fix ở stub: expose `_G.__print_capture`
-  (hàm capture của stub); print-hook spec restore `print = __print_capture`
-  trong `before_each` SAU global reset tier → chain depth luôn 1.
-- **D3** — `reset_per_test` để mặc định (bật khi có `mod`); `keep()`/`provide()`
-  không dùng ban đầu.
-- **D4** — Events được `reset_events` clear per-test → init spec re-require
-  `zul2/zul_init` trong `before_each` để re-register; `_count` assertions
-  giờ exact (không còn registrant leakage từ suite khác).
-- **D5** — `mod.info` không có `require=` → không cần `PZ_MOD_PATH`.
-- **D6** — stubs (`tests/stubs/`) load trước mod auto-exec (runner step
-  order) và không bị reset đụng → capture console + fail-switch + frame
-  stack persist; chỉ `SandboxVars`/`_pz_logs`/`__console` vẫn wipe trong
-  `before_each` như cũ.
+- **D1** — specs stay in `tests/specs/`, pass explicit `specs` in the config.
+- **D2** — print re-wrap: mod auto-exec + per-test reset make
+  `zul_print_hook` re-execute per test and wrap `print` in stacked layers (pzrequire
+  does not restore the pristine print). Fix in the stub: expose `_G.__print_capture`
+  (the capture function of the stub); the print-hook spec restores `print = __print_capture`
+  in `before_each` AFTER the global reset tier → chain depth is always 1.
+- **D3** — `reset_per_test` is left at its default (on when `mod` is present); `keep()`/`provide()`
+  are not used initially.
+- **D4** — Events are cleared per-test by `reset_events` → the init spec re-requires
+  `zul2/zul_init` in `before_each` to re-register; `_count` assertions
+  are now exact (no registrant leakage from another suite left).
+- **D5** — `mod.info` has no `require=` → no need for `PZ_MOD_PATH`.
+- **D6** — stubs (`tests/stubs/`) load before the mod auto-exec (runner step
+  order) and are not touched by the reset → capture console + fail-switch + frame
+  stack persist; only `SandboxVars`/`_pz_logs`/`__console` are still wiped in
+  `before_each` as before.
 
-## Còn lại cho builder
+## Remaining for the builder
 
-- Sửa `tests/run.lua` (config `mod`), expose `__print_capture` trong stub.
-- Điều chỉnh 4 spec file theo D2/D4/D5 (re-capture + re-require trong
-  `before_each`, bỏ workaround chết).
-- Chạy 4 cấu hình; cập nhật `tests/TESTING.md` (pin, mod mode contract,
-  sequencing constraints thu gọn).
-- Không commit — user review.
+- Modify `tests/run.lua` (config `mod`), expose `__print_capture` in the stub.
+- Adjust the 4 spec files per D2/D4/D5 (re-capture + re-require in
+  `before_each`, drop dead workarounds).
+- Run the 4 configurations; update `tests/TESTING.md` (pin, mod mode contract,
+  sequencing constraints condensed).
+- Do not commit — the user reviews.
