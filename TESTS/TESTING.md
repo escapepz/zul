@@ -24,7 +24,7 @@ Gate 1 suite for `zul2/` — plain Lua 5.1 on clean-room stubs, runs via the
   `[major,minor,patch]`, does not automatically jump up to the final version.
 - Pin dependency: `pz_lua_testkit@0.3.1-rc.202612130012` @ 2026-12-13 (npm
   `next`; the only change over 0.2.1 is that `check_globals` fails when it cannot scan
-  its target, and this repository does not run `check_globals`. Since 0.2.1: Gate 2 wires
+  its target, and this repository does not run `check_globals`. In 0.2.1, over 0.1.2: Gate 2 wires
   `LuaManager.thread` → real `triggerEvent` dispatch,
   real `Hook` registry, full strict allowlist of 266 engine events + 8 Hook,
   timestamp globals at the correct engine scale, mock Java contract fix — the zul suite
