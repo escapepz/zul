@@ -174,7 +174,7 @@ persisting between the suites are gone): `reset_per_test` is ON by default when 
   at file scope (`zul_print_hook.lua`); the identity-mismatch path is now
   strict-safe (no dedicated test yet — add when needed).
 - **Testkit `mock()` no-arg: FIXED upstream (0.1.1)** — `__index` dead-code
-  has been dropped, reading an unknown key returns nil like pure Lua. The suite keeps the `mock(fn)`
+  has been dropped, reading an unknown key returns nil like pure Lua. The suite keeps the `mock(fn)` pattern
   (always passing impl) — valid with the new mock, no need to remove.
 - **Testkit allowlist 4 event PZ: FIXED upstream (0.1.1)** —
   `OnTickEvenPaused`/`OnSave`/`OnInitWorld`/`OnServerStarted` have been added to
