@@ -16,14 +16,16 @@ Gate 1 suite for `zul2/` — plain Lua 5.1 on clean-room stubs, runs via the
     manifest; if missing, they cannot be loaded.
 - **pz_lua_testkit: pnpm dev dependency from the npm registry** —
   `pnpm add -D -E pz_lua_testkit@<version>` (repo already public, package already
-  published: dist-tag `latest` = `0.1.2-rc.202611190505`, `next` =
-  `0.2.1-rc.202611211738`).
+  published: dist-tag `latest` = `0.2.1-rc.202611211738`, `next` =
+  `0.3.1-rc.202612130012`).
   `TESTS/run.lua` resolves via the first candidate
   `node_modules/pz_lua_testkit` — does not use `PZ_TESTKIT`, does not link a folder
   outside. Exact pin (`-E`) for RC: a range with a prerelease only matches the same tuple
   `[major,minor,patch]`, does not automatically jump up to the final version.
-- Pin dependency: `pz_lua_testkit@0.2.1-rc.202611211738` @ 2026-11-21 (npm
-  `next`; Gate 2 wires `LuaManager.thread` → real `triggerEvent` dispatch,
+- Pin dependency: `pz_lua_testkit@0.3.1-rc.202612130012` @ 2026-12-13 (npm
+  `next`; the only change over 0.2.1 is that `check_globals` fails when it cannot scan
+  its target, and this repository does not run `check_globals`. Since 0.2.1: Gate 2 wires
+  `LuaManager.thread` → real `triggerEvent` dispatch,
   real `Hook` registry, full strict allowlist of 266 engine events + 8 Hook,
   timestamp globals at the correct engine scale, mock Java contract fix — the zul suite
   does not depend on any old behavior that was changed). When bumping →
@@ -65,7 +67,7 @@ TESTS\vendor\lua5.1\lua5.1.exe TESTS\run.lua --strict   :: strict pass
 ## Gate 2 (real Kahlua, local only)
 
 Run the `TESTS/specs_gate2/` suite on the real Kahlua of `projectzomboid.jar` via
-`PzKahluaRunner` (testkit 0.1.2-rc). Dev-time only — needs a local JDK and
+`PzKahluaRunner` (testkit 0.3.1-rc). Dev-time only — needs a local JDK and
 a PZ install; **not run in CI**.
 
 ```bat
