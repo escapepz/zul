@@ -15,7 +15,6 @@ local function find_testkit()
     local candidates = {
         ROOT .. "/node_modules/pz_lua_testkit",
         ROOT .. "/../pz_lua_testkit",
-        ROOT .. "/<testkit path>",
     }
     local env = os.getenv("PZ_TESTKIT")
     if env and env ~= "" then
