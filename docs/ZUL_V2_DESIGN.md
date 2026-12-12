@@ -8,7 +8,7 @@
 ## 1. Mission & why
 
 - **Mission A (this release):** ship the print hook (runs 1-6 verified) as **ZUL v2.0.0** via a
-  **new** Workshop item (`zul2`), with production hardening: benchmark, dedicated verification, boot-behavior fix,
+  second mod id (`zul2`) in the Workshop item of v1, with production hardening: benchmark, dedicated verification, boot-behavior fix,
   conflict policy, v1-compat, packaging.
 - **Mission B (roadmap after 2.0.0):** advanced rotation (retention/compression), in-game log viewer,
   sink registration API, boot-config file, multi-language, per-mod level via hook.
@@ -17,7 +17,7 @@
 
 | Item | Decision |
 |---|---|
-| Mod id | `zul2` (new workshop item, NOT published under the same id as v1) |
+| Mod id | `zul2`, the second mod id in the Workshop item of v1 (`3653948326`); v1 stays available as `zul` (owner's decision of 2026-12-13; it replaces the earlier decision of a new workshop item not published under the same id as v1) |
 | Display name | proposed "ZUL 2 — Zomboid Unified Logging" (the user finalizes at packaging) |
 | Version | `modversion=2.0.0`, `versionMin=42.13.1` |
 | `incompatible=` | `\zul` — **mandatory** (see §3: the subfolder layout drops the last-mod-wins mechanism → this is the sole layer blocking dual-enable in the ModSelector) |
@@ -185,7 +185,7 @@ Currently **in-game is the ACTIVE gate** for every verification below:
 | Q2 | Dual-install acceptance bar by mod-list order (WARN does not fire in every order) | **Finalized: WARN must fire in EVERY order** — identity/conflict check is registered OUTSIDE the `firstInstall` guard (a separate one-shot flag). Order [v1,v2] (v1 stale hook runs silent): the boot-check catches `print ~= hookedPrint` → WARN + docs record "stale v1 hook behavior" as a limitation. NO takeover re-wrap (double-logging) — B-roadmap. Duplicate sandbox option rows when force-enabled → observed-and-documented |
 | Q3 | Does rotation cover logImpl? | **Print sinks only** (§5.2 scope); logImpl keeps immediate write; the wording of §8 is revised; buffered structured logs → B-roadmap |
 | Q4 | `incompatible=` one-directional → v1 companion patch? | **THEIRS — answered: NO patch v1.** One-way dual-enable through the server ini remains feasible → docs limitation; the identity WARN (the layer outside the guard) is the last layer. Planning still verifies the enforcement direction (expert/$V) so the docs are accurate |
-| Q5 | workshop/content prep for the 2nd item? | **THEIRS — answered: swap `workshop.id` in project.json when publishing v2** (v1 not re-uploaded). Artifact: zul2 own changelog entry in `workshop/changelog.txt` (v2.0.0 at the top of the file); project.json publishing wiring is a matter for upload time |
+| Q5 | workshop/content prep for the 2nd item? | **THEIRS — answered on 2026-12-13: one Workshop item for both mod ids. `workshop.id` is not swapped: `zul` (v1, a frozen copy of `v1:zul`) and `zul2` ship together in the item.** It replaces the earlier answer (a second item, with `workshop.id` swapped in project.json when publishing v2). Artifact: zul2 own changelog entry in `workshop/changelog.txt` (v2.0.0 at the top of the file); project.json publishing wiring is a matter for upload time |
 | Q6 | Attribution walk ceiling (base spec: 5 examined frames) | **RATIFIED: 12** — debug run 5 placed the caller at examined 6 (sawHook=true, basename=nil), so cap 5 silently unattributes every print; 12 keeps the hard bound (~24 Java calls worst case, opt-in mode) and covers nested print wrappers |
 
 Precondition for planning: verify `incompatible=` enforcement direction + `OnGameBoot` timing via $V

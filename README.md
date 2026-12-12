@@ -9,7 +9,7 @@ A unified logging framework for Project Zomboid mods with multi-level logging su
 
 ## ZUL 2 (`zul2`) — what changed
 
-**ZUL 2 ships as a new, separate workshop item: mod id `zul2`** (repo folder `zul2/`, version 2.0.0). Its `mod.info` declares `incompatible=\zul`, so the mod selector cannot enable both at once — install zul2, disable v1. **No save migration is needed**: v2 ships a `require("zul")` compatibility shim (`shared/zul.lua` forwarding to the zul2 module), so existing ZUL-dependent mods keep working unchanged.
+**ZUL 2 ships in the same Workshop item as v1, as a second mod id: `zul2`** (repo folder `zul2/`, version 2.0.0; v1 stays available unchanged as `zul`). Its `mod.info` declares `incompatible=\zul`, so the mod selector cannot enable both at once — enable zul2, disable v1. **No save migration is needed**: v2 ships a `require("zul")` compatibility shim (`shared/zul.lua` forwarding to the zul2 module), so existing ZUL-dependent mods keep working unchanged.
 
 What v2 changes over the v1 print hook:
 
@@ -28,7 +28,7 @@ Limitations that remain:
 
 Benchmark numbers for zul2 are pending (in-game `ZUL_StartPrintBenchmark()` console runs).
 
-The rest of this document describes ZUL v1, which still ships unchanged (source snapshot: branch `v1`).
+The rest of this document describes ZUL v1, which still ships unchanged (a frozen copy of branch `v1` in `zul/`).
 
 ## 📚 Documentation
 
