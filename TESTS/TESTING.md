@@ -2,9 +2,10 @@
 
 Gate 1 suite for `zul2/` — plain Lua 5.1 on clean-room stubs, runs via the
 [pz_lua_testkit](https://github.com/escapepz/pz_lua_testkit) runner API
-(`runner.run(config)`). Passing gate 1 = correct logic on mock; real Java behavior
-(`writeLog` sink, `LoggerManager`, boot timing) belongs to gate 2 and in-game
-(`zul_test` mod).
+(`runner.run(config)`); one spec covers the checker of the test mod `zul_test`
+(`specs/zul_test_check_spec.lua`, loaded by path). Passing gate 1 = correct
+logic on mock; real Java behavior (`writeLog` sink, `LoggerManager`, boot
+timing) belongs to gate 2 and in-game (`zul_test` mod).
 
 ## Requirements
 
@@ -45,7 +46,7 @@ TESTS\vendor\lua5.1\lua5.1.exe TESTS\run.lua --strict   :: strict pass
   `zul_core_spec` derives automatically from `isServer()/isClient()` so it is green in all 3.
 - Strict pass: `PZ_STRICT=1`-equivalent via `--strict` — unknown global/event
   = error. "No Invented APIs" is enforced here.
-- Exit code: 0 pass, 1 fail, 2 zero-specs/setup. `EXPECTED_TOTAL = 59` in
+- Exit code: 0 pass, 1 fail, 2 zero-specs/setup. `EXPECTED_TOTAL = 69` in
   `TESTS/run.lua` — adding/removing a test must update that number (only when the change has been
   reviewed). lefthook pre-push runs commands 1 + 4.
 - **Mod mode** (`TESTS/run.lua` RECIPE passes `mod = <repo>/zul2`): the mod
@@ -128,6 +129,7 @@ TESTS\run_gate2.cmd --ctx server        :: extra args forwarded straight to PzKa
 | `specs/zul_sandbox_spec.lua` | `zul2/zul.lua`: loadSandboxOptions state machine, shouldApplySandboxSettings, effective level |
 | `specs/zul_init_spec.lua`    | `zul2/zul_init.lua`: boot chain via `Events.X._fire()` |
 | `specs/zul_print_hook_spec.lua` | `zul2/zul_print_hook.lua`: mode dispatch, buffering/flush/rotation, Mechanism B attribution, latch, conflict check |
+| `specs/zul_test_check_spec.lua` | `zul_test/42/media/lua/shared/zul_test/check.lua`: registry, core checks, verdict (loaded by path) |
 | `specs_gate2/zul_gate2_load_spec.lua`        | Gate 2: mod auto-exec parity on the real Kahlua (`__PZ_MOD_INFO`, require identity, hook install) |
 | `specs_gate2/zul_gate2_boot_spec.lua`        | Gate 2: boot chain directly via the real API (sandbox mapping, unloaded guard) + real dispatch (OnGameBoot and OnInitWorld leave the settings unloaded in SP; OnInitGlobalModData loads) |
 | `specs_gate2/zul_gate2_print_hook_spec.lua`  | Gate 2: print hook smoke on the real Kahlua |

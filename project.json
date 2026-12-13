@@ -29,6 +29,12 @@
             "require": ["zul2"],
             "build": {"devOnly": true}
         },
+        "zul_test_dep": {
+            "name": "ZUL Test Dependency",
+            "description": "",
+            "require": ["zul2"],
+            "build": {"devOnly": true}
+        },
         "zul_test_guardrails": {
             "name": "zul_test_guardrails",
             "description": "",

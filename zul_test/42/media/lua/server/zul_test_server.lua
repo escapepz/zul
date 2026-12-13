@@ -6,6 +6,7 @@
 
 local ZUL = require("zul")
 local logger = ZUL.new("ZUL_Server")
+local check = require("zul_test/check")
 
 local function runServerTests()
     if not isServer() then
@@ -25,7 +26,14 @@ local function runServerTests()
         modName = "ZUL_Server",
         effectiveLevel = logger:getEffectiveLevel(),
         isIncluded = ZUL.shouldApplySandboxSettings("ZUL_Server"),
+        globalLevel = ZUL.sandboxOptions.globalLogLevel,
     })
+
+    check.that(
+        "S_SERVER",
+        logger:getEffectiveLevel() == check.expectedLevel("ZUL_Server"),
+        "effectiveLevel=" .. tostring(logger:getEffectiveLevel())
+    )
 end
 
-Events.OnServerStarted.Add(runServerTests)
+check.addScenario("OnServerStarted", runServerTests)

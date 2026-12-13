@@ -1,0 +1,3 @@
+id=zul_test_dep
+name=ZUL Test Dependency
+require=zul2

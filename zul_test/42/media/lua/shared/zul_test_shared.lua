@@ -6,6 +6,7 @@
 
 local ZUL = require("zul")
 local logger = ZUL.new("ZUL_Shared")
+local check = require("zul_test/check")
 
 local function runSharedTests()
     logger:info("--- Running Shared ZUL Tests (Config: Excluded) ---")
@@ -22,7 +23,14 @@ local function runSharedTests()
         modName = "ZUL_Shared",
         effectiveLevel = logger:getEffectiveLevel(),
         isIncluded = ZUL.shouldApplySandboxSettings("ZUL_Shared"),
+        globalLevel = ZUL.sandboxOptions.globalLogLevel,
     })
+
+    check.that(
+        "S_SHARED",
+        logger:getEffectiveLevel() == check.expectedLevel("ZUL_Shared"),
+        "effectiveLevel=" .. tostring(logger:getEffectiveLevel())
+    )
 end
 
-Events.OnInitGlobalModData.Add(runSharedTests)
+check.addScenario("OnInitGlobalModData", runSharedTests)

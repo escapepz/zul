@@ -20,6 +20,7 @@ if not hasZUL or type(ZUL) ~= "table" then
     print("[zul_test] ZUL not found or invalid - scenario skipped, prints stay vanilla")
     return
 end
+local check = require("zul_test/check")
 
 print("[zul_test] load-time print (global print during shared/ file load)")
 
@@ -30,6 +31,12 @@ local function runPrintHookTests()
     local mode = ZUL.sandboxOptions.printHookMode or "unified"
     print("[zul_test] === print hook scenario start ===")
     print("[zul_test] hookInstalled=" .. tostring(hookInstalled) .. ", mode=" .. tostring(mode))
+    local hook = ZUL.sandboxOptions.printHookMode
+    check.that(
+        "S_HOOK",
+        hook == "off" or hook == "unified" or hook == "permod",
+        "hook=" .. tostring(hook)
+    )
 
     print("[zul_test] runtime print inside OnInitGlobalModData handler")
 
@@ -45,4 +52,14 @@ local function runPrintHookTests()
     print("[zul_test] === print hook scenario end ===")
 end
 
-Events.OnInitGlobalModData.Add(runPrintHookTests)
+local function printProbes()
+    print("[zul_test] probe-after-start")
+    print("[zul_test] probe-tab-a", "probe-tab-b")
+end
+
+check.addScenario("OnGameBoot", function()
+    print("[zul_test] probe-at-boot")
+end)
+check.addScenario("OnInitGlobalModData", runPrintHookTests)
+check.addScenario("OnServerStarted", printProbes)
+check.addScenario("OnGameStart", printProbes)
