@@ -75,6 +75,7 @@ describe("gate2 boot chain via real dispatch", function()
         _G.SandboxVars = { ZUL = { GlobalLogLevel = 2, PrintHookMode = 2 } }
         ZUL.sandboxOptions.loaded = false
         ZUL._initLogged = false
+        ZUL.sandboxOptions.printHookMode = nil
     end)
 
     after_each(function()
@@ -83,18 +84,19 @@ describe("gate2 boot chain via real dispatch", function()
         ZUL.sandboxOptions.printHookMode = "off"
     end)
 
-    it("OnGameBoot dispatches initializeZUL on the real VM", function()
+    it("OnGameBoot and OnInitWorld leave the settings unloaded in SP", function()
         triggerEvent("OnGameBoot")
+        triggerEvent("OnInitWorld")
+        expect(ZUL.sandboxOptions.loaded).toBe(false)
+        expect(ZUL.sandboxOptions.printHookMode).toBe(nil)
+        expect(ZUL._initLogged).toBe(false)
+        expect(capturedInit()).toBeFalsy()
+    end)
+
+    it("OnInitGlobalModData dispatches initializeZUL on the real VM", function()
+        triggerEvent("OnInitGlobalModData")
         expect(ZUL.sandboxOptions.loaded).toBe(true)
         expect(ZUL._initLogged).toBe(true)
         expect(capturedInit()).toBeTruthy()
-    end)
-
-    it("OnInitWorld force-refresh keeps settings loaded", function()
-        triggerEvent("OnGameBoot")
-        expect(ZUL.sandboxOptions.loaded).toBe(true)
-        triggerEvent("OnInitWorld")
-        expect(ZUL.sandboxOptions.loaded).toBe(true)
-        expect(ZUL.sandboxOptions.globalLogLevel).toBe(ZUL.Level.DEBUG)
     end)
 end)

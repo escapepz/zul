@@ -162,10 +162,12 @@ mandatory (architecture, not an option).
 ### 6.5 Phase 0 probes
 
 - `type(loadstring)` / `type(debug)` — informational (F8).
-- B probe (in-world, refreshes on **the same 5-event chain as `initializeZUL`** — OnGameBoot,
+- B probe (in-world, refreshes on five events — OnGameBoot,
   OnInitGlobalModData, OnInitWorld, OnGameStart, OnServerStarted — [builder-check Q4] because
   OnGameStart does not fire on a dedicated server): `getCurrentCoroutine()` non-nil?
   `getCallframeTop` ok? does the walk see the hook frame? Fail → attribution off → unified.
+- Since 2026-12-13 `initializeZUL` reads on four of them: `OnGameBoot` loads on a server and on a
+  client only, and it no longer reads at `OnInitWorld` (README, "Initialization Lifecycle").
 - Map-leg sanity (builder-check Q2): `getModFileReader(modID, "media/lua/shared/zul.lua",
   false)` with the modID "zul" itself — nil → the leg is dead → PerMod degrades to unified (not silent).
 

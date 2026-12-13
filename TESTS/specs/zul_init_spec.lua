@@ -45,17 +45,29 @@ describe("zul init", function()
         table.wipe(__console)
     end)
 
-    it("registers the boot chain on the five entry events", function()
+    it("registers the settings chain on four events", function()
         expect(Events.OnGameBoot._count() == 1).toBe(true)
         expect(Events.OnInitGlobalModData._count() == 1).toBe(true)
-        expect(Events.OnInitWorld._count() == 1).toBe(true)
+        expect(Events.OnInitWorld._count() == 0).toBe(true)
         expect(Events.OnGameStart._count() == 1).toBe(true)
+        expect(Events.OnServerStarted._count() == 1).toBe(true)
     end)
 
-    it("initializes on OnGameBoot when sandbox vars exist", function()
-        SandboxVars.ZUL = { GlobalLogLevel = 2, PrintHookMode = 3, IncludeMods = "Alpha, Beta" }
+    it("reads at OnGameBoot on a server or a client, and not in SP", function()
+        SandboxVars.ZUL = { GlobalLogLevel = 3, PrintHookMode = 2 }
+        local early = isServer() or isClient()
 
         Events.OnGameBoot._fire()
+
+        expect(ZUL.sandboxOptions.loaded).toBe(early)
+        expect(ZUL._initLogged).toBe(early)
+        expect(findLog("initialized with sandbox settings") ~= nil).toBe(early)
+    end)
+
+    it("initializes at OnInitGlobalModData when sandbox vars exist", function()
+        SandboxVars.ZUL = { GlobalLogLevel = 2, PrintHookMode = 3, IncludeMods = "Alpha, Beta" }
+
+        Events.OnInitGlobalModData._fire()
 
         expect(ZUL.sandboxOptions.loaded).toBe(true)
         expect(ZUL.sandboxOptions.globalLogLevel).toBe(20)
@@ -68,18 +80,28 @@ describe("zul init", function()
         expect(findLog("Filtering enabled for 2 mods") ~= nil).toBe(true)
     end)
 
-    it("stays unloaded and silent-initialized without sandbox vars", function()
-        Events.OnGameBoot._fire()
+    it("stays unloaded and logs only the search line without sandbox vars", function()
+        Events.OnInitGlobalModData._fire()
 
         expect(ZUL.sandboxOptions.loaded).toBe(false)
         expect(ZUL._initLogged).toBe(false)
         expect(findLog("searching for SandboxVars") ~= nil).toBe(true)
     end)
 
-    it("initializes only once across repeated boots", function()
+    it("waits when the ZUL block has no GlobalLogLevel yet", function()
+        SandboxVars.ZUL = { PrintHookMode = 2 }
+
+        Events.OnGameBoot._fire()
+        Events.OnInitGlobalModData._fire()
+
+        expect(ZUL.sandboxOptions.loaded).toBe(false)
+        expect(findLog("initialized with sandbox settings") == nil).toBe(true)
+    end)
+
+    it("initializes only once across repeated events", function()
         SandboxVars.ZUL = { GlobalLogLevel = 3 }
-        Events.OnGameBoot._fire()
-        Events.OnGameBoot._fire()
+        Events.OnInitGlobalModData._fire()
+        Events.OnGameStart._fire()
 
         local count = 0
         for _, entry in ipairs(_pz_logs) do
@@ -90,13 +112,51 @@ describe("zul init", function()
         expect(count).toBe(1)
     end)
 
-    it("refreshes with force on server-sync style events", function()
+    it("refreshes with force on the events after the first load", function()
         SandboxVars.ZUL = { GlobalLogLevel = 3 }
-        Events.OnGameBoot._fire()
+        Events.OnInitGlobalModData._fire()
         table.wipe(_pz_logs)
 
-        Events.OnInitGlobalModData._fire()
+        Events.OnGameStart._fire()
 
-        expect(findLog("refreshed (Server Sync)") ~= nil).toBe(true)
+        expect(findLog("refreshed") ~= nil).toBe(true)
+    end)
+
+    it("prints pass through until the first read, also when SandboxVars holds a mode", function()
+        _G.SandboxVars = { ZUL = { GlobalLogLevel = 3, PrintHookMode = 2 } }
+        local early = isServer() or isClient()
+        print = __print_capture
+        require("zul2/zul_print_hook")
+
+        Events.OnGameBoot._fire()
+        Events.OnInitWorld._fire()
+        table.wipe(_pz_logs)
+        table.wipe(__console)
+        print("probe before the read")
+        Events.OnSave._fire()
+
+        if early then
+            expect(#__console).toBe(0)
+            expect(#_pz_logs).toBe(1)
+            expect(_pz_logs[1].category).toBe("ZUL_Prints")
+        else
+            expect(#__console).toBe(1)
+            expect(__console[1]:find("probe before the read", 1, true)).toBeTruthy()
+            expect(#_pz_logs).toBe(0)
+            expect(ZUL.sandboxOptions.printHookMode).toBe(nil)
+            expect(ZUL.getEffectiveLevel("AnyMod")).toBe(30)
+        end
+
+        Events.OnInitGlobalModData._fire()
+        table.wipe(_pz_logs)
+        table.wipe(__console)
+        print("probe after the read")
+        Events.OnSave._fire()
+        print = __print_capture
+
+        expect(#__console).toBe(0)
+        expect(#_pz_logs).toBe(1)
+        expect(_pz_logs[1].category).toBe("ZUL_Prints")
+        expect(_pz_logs[1].message:find("probe after the read", 1, true)).toBeTruthy()
     end)
 end)

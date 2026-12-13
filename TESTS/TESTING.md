@@ -45,7 +45,7 @@ TESTS\vendor\lua5.1\lua5.1.exe TESTS\run.lua --strict   :: strict pass
   `zul_core_spec` derives automatically from `isServer()/isClient()` so it is green in all 3.
 - Strict pass: `PZ_STRICT=1`-equivalent via `--strict` — unknown global/event
   = error. "No Invented APIs" is enforced here.
-- Exit code: 0 pass, 1 fail, 2 zero-specs/setup. `EXPECTED_TOTAL = 53` in
+- Exit code: 0 pass, 1 fail, 2 zero-specs/setup. `EXPECTED_TOTAL = 56` in
   `TESTS/run.lua` — adding/removing a test must update that number (only when the change has been
   reviewed). lefthook pre-push runs commands 1 + 4.
 - **Mod mode** (`TESTS/run.lua` RECIPE passes `mod = <repo>/zul2`): the mod
@@ -86,9 +86,10 @@ TESTS\run_gate2.cmd --ctx server        :: extra args forwarded straight to PzKa
   load_files has all 4 files), identity `require("zul")` == `require("zul2/zul")`,
   print hook installed exactly once, boot chain directly via
   `ZUL.loadSandboxOptions` (mapping `PrintHookMode` 1/2/3, guard unloaded),
-  boot chain via **real dispatch** (from testkit 0.2.1: `OnGameBoot` →
-  `initializeZUL` + capture framework log via a global `writeLog` override,
-  `OnInitWorld` force-refresh), print-hook smoke (every arg shape error-free,
+  boot chain via **real dispatch** (from testkit 0.2.1: `OnGameBoot` and
+  `OnInitWorld` leave the settings unloaded in SP, `OnInitGlobalModData` →
+  `initializeZUL` + capture framework log via a global `writeLog` override),
+  print-hook smoke (every arg shape error-free,
   does not degrade the vanilla console).
 - **Does not write a real log file**: specs do not fire `OnSave`/`OnTickEvenPaused`
   (the hook's buffer is not flushed; the flush path is already covered in Gate 1). Framework log
@@ -127,7 +128,7 @@ TESTS\run_gate2.cmd --ctx server        :: extra args forwarded straight to PzKa
 | `specs/zul_init_spec.lua`    | `zul2/zul_init.lua`: boot chain via `Events.X._fire()` |
 | `specs/zul_print_hook_spec.lua` | `zul2/zul_print_hook.lua`: mode dispatch, buffering/flush/rotation, Mechanism B attribution, latch, conflict check |
 | `specs_gate2/zul_gate2_load_spec.lua`        | Gate 2: mod auto-exec parity on the real Kahlua (`__PZ_MOD_INFO`, require identity, hook install) |
-| `specs_gate2/zul_gate2_boot_spec.lua`        | Gate 2: boot chain directly via the real API (sandbox mapping, unloaded guard) + real dispatch (OnGameBoot/OnInitWorld) |
+| `specs_gate2/zul_gate2_boot_spec.lua`        | Gate 2: boot chain directly via the real API (sandbox mapping, unloaded guard) + real dispatch (OnGameBoot and OnInitWorld leave the settings unloaded in SP; OnInitGlobalModData loads) |
 | `specs_gate2/zul_gate2_print_hook_spec.lua`  | Gate 2: print hook smoke on the real Kahlua |
 | `TESTING.md`             | This file                                            |
 

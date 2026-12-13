@@ -140,9 +140,9 @@ Comma-separated list of mod names to exclude from ZUL sandbox settings.
 
 ## Print Hook
 
-Since v1.3.0, ZUL can intercept the global `print()` function and route its output to file logs instead of the console. This is controlled by the **Print Hook Mode** sandbox option (`ZUL.PrintHookMode`):
+Since v2 (mod id `zul2`), ZUL can intercept the global `print()` function and route its output to file logs instead of the console. This is controlled by the **Print Hook Mode** sandbox option (`ZUL.PrintHookMode`):
 
-- **Disabled**: once sandbox settings load, in-game `print()` behaves exactly as vanilla — everything goes to the console. Prints that occur before settings load (mod load-time, main menu) still go to the unified file, because the mode value is unavailable until then.
+- **Disabled**: once ZUL has read the sandbox settings of the session, in-game `print()` behaves exactly as vanilla — everything goes to the console. Prints before that first read (mod load-time, main menu, and in single-player the world initialization) also go to the console, in every mode: the mode is unknown until then.
 - **Unified (default)**: every intercepted print is buffered and flushed to a single session file: `Zomboid/Logs/<session>_ZUL_Prints.txt`.
 - **Per Mod**: prints are attributed to the source mod via callframe inspection and written to `Zomboid/Logs/<session>_<modID>_prints.txt`. The mod ID is normalized for the file name (characters unsafe on Windows/Unix file systems become `_`, length capped), so unusual mod IDs cannot break file creation.
 
@@ -338,22 +338,21 @@ end
 
 ## Initialization Lifecycle
 
-Project Zomboid's Lua environment initializes in stages. ZUL uses a multi-stage approach to ensure settings are captured as early as possible while remaining robust in multiplayer environments where sandbox settings are synchronized after boot.
+Project Zomboid's Lua environment initializes in stages, and the engine has the sandbox settings of the session at different moments: before `OnGameBoot` on a dedicated server and on a client, after `OnInitWorld` in single-player. ZUL reads them when the engine has them and refreshes later, in case they changed.
 
-### Stage 1: Boot (Early)
+### Stage 1: First read
 
-During `OnGameBoot`, ZUL makes its first attempt to load settings. This catches mods that initialize very early. In Multiplayer, this will likely use local/default settings.
+On a dedicated server and on a client, ZUL loads the settings at `OnGameBoot`. In single-player it waits for `OnInitGlobalModData`, because there the engine loads the sandbox of the save after `OnInitWorld`. Until the first read, `ZUL.sandboxOptions.loaded` is `false`.
 
-### Stage 2: Sync (Mid)
+### Stage 2: Refresh
 
-ZUL hooks into `OnInitGlobalModData`, `OnInitWorld`, `OnGameStart`, and `OnServerStarted` with a **force refresh** flag.
+ZUL refreshes the settings at `OnInitGlobalModData`, `OnGameStart`, and `OnServerStarted`.
 
-- As soon as the server sends the synchronized `SandboxVars` packet, ZUL will update its internal configuration.
-- You will see `ZUL sandbox settings refreshed (Server Sync)` in the TRACE logs when this occurs.
+- When the server sends other values than the ones ZUL has, ZUL updates its configuration.
 
 ### Effect on Early Logging
 
-Mods that log _during_ the early boot sequence (before Stage 2) may use the framework's default levels (`INFO`) or local settings until the server sync completes. Once synchronized, all subsequent logs will respect the server's sandbox configuration.
+Mods that log before the first read in single-player use the framework's default level (`INFO`). After it, all logs respect the sandbox configuration.
 
 ## Support
 
