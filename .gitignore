@@ -11,6 +11,7 @@ TESTS/vendor/
 .tmp
 .template-mod
 .template-language
+TESTS/gate3/local.config.json
 
 luac.out
 

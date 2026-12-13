@@ -13,7 +13,9 @@
         "setup:nonsteam:zul2": "if not defined ZOMBOID_CLIENT (echo Set ZOMBOID_CLIENT to the folder of your Zomboid install, then run again.& exit 1) else mklink /J \"%ZOMBOID_CLIENT%\\mods\\zul2\" \"%CD%\\zul2\"",
         "setup:nonsteam:test": "if not defined ZOMBOID_CLIENT (echo Set ZOMBOID_CLIENT to the folder of your Zomboid install, then run again.& exit 1) else mklink /J \"%ZOMBOID_CLIENT%\\mods\\zul_test\" \"%CD%\\zul_test\"",
         "setup:nonsteam:test:guardrails": "if not defined ZOMBOID_CLIENT (echo Set ZOMBOID_CLIENT to the folder of your Zomboid install, then run again.& exit 1) else mklink /J \"%ZOMBOID_CLIENT%\\mods\\zul_test_guardrails\" \"%CD%\\zul_test_guardrails\"",
-        "setup:nonsteam:test:performance": "if not defined ZOMBOID_CLIENT (echo Set ZOMBOID_CLIENT to the folder of your Zomboid install, then run again.& exit 1) else mklink /J \"%ZOMBOID_CLIENT%\\mods\\zul_test_performance\" \"%CD%\\zul_test_performance\""
+        "setup:nonsteam:test:performance": "if not defined ZOMBOID_CLIENT (echo Set ZOMBOID_CLIENT to the folder of your Zomboid install, then run again.& exit 1) else mklink /J \"%ZOMBOID_CLIENT%\\mods\\zul_test_performance\" \"%CD%\\zul_test_performance\"",
+        "test:gate3": "node TESTS/gate3/run.mjs",
+        "test:gate3:unit": "node --test TESTS/gate3/test/"
     },
     "devDependencies": {
         "@johnnymorganz/stylua-bin": "^2.3.1",

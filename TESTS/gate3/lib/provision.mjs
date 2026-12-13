@@ -1,0 +1,250 @@
+// Everything the test server needs in its cache dir before one scenario starts (spec 7.5,
+// steps 1 to 7). The harness writes only inside the cache dir: it cleans a folder only
+// when the marker is there, and it never deletes or copies through a link.
+
+import fs from "node:fs";
+import path from "node:path";
+import { SetupError, requireGameFiles } from "./config.mjs";
+
+export const MARKER = ".gate3-home";
+export const SERVER_NAME = "zul_gate3";
+
+const MARKER_TEXT =
+    "This folder belongs to the Gate 3 harness of ZUL (TESTS/gate3). It is safe to delete.\n";
+
+// The staged item of the cache dir (spec 7.4).
+const ITEM_FOLDER = ["Workshop", "gate3", "Contents", "mods"];
+const ITEM_MODS = ["zul", "zul2"];
+// The test mods come from the source tree, in the mods folder the server always reads.
+const TEST_MODS = ["zul_test", "zul_test_dep"];
+// The two folders of zul2 that the stale-build guard compares (spec 7.5, step 2).
+const GUARDED_PARTS = ["42/media", "common/media"];
+
+/** The sandbox file of the server (spec 7.6): only the ZUL block, with what the scenario sets. */
+export function sandboxText(sandbox = {}) {
+    const lines = ["SandboxVars = {", "    ZUL = {"];
+    for (const [option, value] of Object.entries(sandbox)) {
+        if (value === undefined || value === null) continue;
+        lines.push(`        ${option} = ${typeof value === "string" ? `"${value}"` : value},`);
+    }
+    lines.push("    },", "}");
+    return lines.join("\n") + "\n";
+}
+
+/** The ini of the server (spec 7.6), minimal: the engine keeps its defaults for the rest. */
+export function iniText(mods, port) {
+    return [
+        "PauseEmpty=false",
+        `Mods=${mods.join(";")}`,
+        "Map=Muldraugh, KY",
+        "Public=false",
+        "Open=false",
+        `DefaultPort=${port}`,
+        `UDPPort=${port + 1}`,
+        "",
+    ].join("\n");
+}
+
+/**
+ * The item folder in the pzstudio output dir, found by its content and not by its name.
+ * @returns {string} the only subfolder other than ModTemplate that has Contents/mods/zul2
+ */
+export function findItemFolder(workshopOut) {
+    let entries;
+    try {
+        entries = fs.readdirSync(workshopOut);
+    } catch {
+        entries = [];
+    }
+    const found = entries
+        .filter((name) => name.toLowerCase() !== "modtemplate")
+        .map((name) => path.join(workshopOut, name))
+        .filter((folder) => fs.existsSync(path.join(folder, "Contents", "mods", "zul2", "42", "mod.info")))
+        .sort();
+    if (found.length === 0) {
+        throw new SetupError(`no item folder with Contents/mods/zul2 under ${workshopOut}`);
+    }
+    if (found.length > 1) {
+        throw new SetupError(`two item folders hold Contents/mods/zul2: ${found.join(", ")}`);
+    }
+    return found[0];
+}
+
+// Every file under dir, as a relative path with slashes.
+function listFiles(dir, base, out) {
+    let entries;
+    try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+        return;
+    }
+    for (const entry of entries) {
+        const relative = base === "" ? entry.name : `${base}/${entry.name}`;
+        if (entry.isDirectory()) {
+            listFiles(path.join(dir, entry.name), relative, out);
+        } else {
+            out.push(relative);
+        }
+    }
+}
+
+// True when both paths are files with the same bytes.
+function sameBytes(source, built) {
+    let stat;
+    try {
+        stat = fs.statSync(built);
+    } catch {
+        return false;
+    }
+    if (!stat.isFile() || stat.size !== fs.statSync(source).size) return false;
+    return fs.readFileSync(source).equals(fs.readFileSync(built));
+}
+
+/**
+ * The files of the source tree that the built copy does not have, or has with other bytes.
+ * @returns {string[]} relative paths with slashes, sorted
+ */
+export function changedFiles(sourceDir, builtDir) {
+    const files = [];
+    listFiles(sourceDir, "", files);
+    const changed = files.filter((relative) => {
+        return !sameBytes(path.join(sourceDir, relative), path.join(builtDir, relative));
+    });
+    return changed.sort();
+}
+
+/**
+ * Makes sure the cache dir is ours. A new or an empty folder gets the marker. A folder
+ * that is not empty and has no marker is left alone: it is not ours to clean.
+ */
+export function ensureOwnedCacheDir(cacheDir) {
+    const marker = path.join(cacheDir, MARKER);
+    let stat = null;
+    try {
+        stat = fs.statSync(cacheDir);
+    } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+    }
+    if (stat === null) {
+        fs.mkdirSync(cacheDir, { recursive: true });
+    } else if (!stat.isDirectory()) {
+        throw new SetupError(`${cacheDir} exists and is not a folder`);
+    } else if (!fs.existsSync(marker) && fs.readdirSync(cacheDir).length > 0) {
+        throw new SetupError(`${cacheDir} is not empty and has no marker; refusing to clean it`);
+    }
+    if (!fs.existsSync(marker)) fs.writeFileSync(marker, MARKER_TEXT);
+}
+
+// A delete or a copy through a link would reach outside the cache dir. So every folder
+// that exists between the target and the cache dir (the one that holds the marker) has
+// to be a real folder. The cache dir itself is the one the user chose.
+function refuseLink(target) {
+    let dir = target;
+    for (;;) {
+        if (fs.existsSync(path.join(dir, MARKER))) return;
+        const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
+        if (stat !== undefined && stat.isSymbolicLink()) {
+            throw new SetupError(`refusing to replace a link: ${target}`);
+        }
+        const parent = path.dirname(dir);
+        if (parent === dir) return;
+        dir = parent;
+    }
+}
+
+// The only way the harness deletes something.
+function remove(target) {
+    refuseLink(target);
+    fs.rmSync(target, { recursive: true, force: true });
+}
+
+/**
+ * Replaces dst with a copy of src. Refuses when dst, or a folder of its path down from
+ * the cache dir, is a symbolic link or a junction.
+ */
+export function mirror(src, dst) {
+    remove(dst);
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.cpSync(src, dst, { recursive: true });
+}
+
+// The files of the source tree that the built copy lacks or differs on, in the two
+// guarded folders of zul2.
+function staleFiles(repoRoot, itemFolder) {
+    const stale = [];
+    for (const part of GUARDED_PARTS) {
+        const inside = part.split("/");
+        const source = path.join(repoRoot, "zul2", ...inside);
+        const built = path.join(itemFolder, "Contents", "mods", "zul2", ...inside);
+        for (const relative of changedFiles(source, built)) stale.push(`zul2/${part}/${relative}`);
+    }
+    return stale;
+}
+
+/**
+ * Steps 1 and 2 of spec 7.5, as a run and --check both need them: the prerequisites
+ * that concern the build, then the list of the stale files (which a run refuses on).
+ * @returns {{ itemFolder: string | null, stale: string[] }} itemFolder is null under --from-source
+ */
+export function checkBuild(cfg) {
+    if (cfg.fromSource) return { itemFolder: null, stale: [] };
+    const itemFolder = findItemFolder(cfg.workshopOut);
+    const modInfo = path.join(itemFolder, "Contents", "mods", "zul2", "42", "mod.info");
+    if (!/^\s*id\s*=\s*zul2\s*$/im.test(fs.readFileSync(modInfo, "utf8"))) {
+        throw new SetupError(`Contents/mods/zul2/42/mod.info does not name id=zul2: ${itemFolder}`);
+    }
+    return { itemFolder, stale: staleFiles(cfg.repoRoot, itemFolder) };
+}
+
+/** The stale-build guard: a run ends here, before any server starts. */
+export function requireFreshBuild(stale) {
+    if (stale.length > 0) {
+        throw new SetupError(
+            `stale build: ${stale.length} file(s) differ from the source tree, first: ${stale[0]}`,
+        );
+    }
+}
+
+/**
+ * Prepares the cache dir for one scenario: spec 7.5, steps 1 to 7.
+ * @returns {{ consoleFile: string, logsDir: string, saveDir: string }}
+ */
+export function provision(cfg, scenario) {
+    ensureOwnedCacheDir(cfg.cacheDir);
+    requireGameFiles(cfg.pzHome);
+    const { itemFolder, stale } = checkBuild(cfg);
+    requireFreshBuild(stale);
+
+    const itemSource = cfg.fromSource ? cfg.repoRoot : path.join(itemFolder, "Contents", "mods");
+    for (const id of ITEM_MODS) {
+        mirror(path.join(itemSource, id), path.join(cfg.cacheDir, ...ITEM_FOLDER, id));
+    }
+    for (const id of TEST_MODS) {
+        mirror(path.join(cfg.repoRoot, id), path.join(cfg.cacheDir, "mods", id));
+    }
+
+    const serverDir = path.join(cfg.cacheDir, "Server");
+    fs.mkdirSync(serverDir, { recursive: true });
+    fs.writeFileSync(path.join(serverDir, `${SERVER_NAME}.ini`), iniText(scenario.mods, cfg.port));
+    fs.writeFileSync(
+        path.join(serverDir, `${SERVER_NAME}_SandboxVars.lua`),
+        sandboxText(scenario.sandbox),
+    );
+
+    const saveDir = path.join(cfg.cacheDir, "Saves", "Multiplayer", SERVER_NAME);
+    if (cfg.fresh) {
+        remove(saveDir);
+    } else {
+        // A plain session does not write map_sand.bin; its values would win over the sandbox file.
+        remove(path.join(saveDir, "map_sand.bin"));
+    }
+
+    const logsDir = path.join(cfg.cacheDir, "Logs");
+    if (fs.existsSync(logsDir)) {
+        for (const name of fs.readdirSync(logsDir)) remove(path.join(logsDir, name));
+    }
+    const consoleFile = path.join(cfg.cacheDir, "server-console.txt");
+    remove(consoleFile);
+
+    return { consoleFile, logsDir, saveDir };
+}
