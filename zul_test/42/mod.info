@@ -1,6 +1,5 @@
-name=ZUL Test
 id=zul_test
-description=
+name=ZUL Test
 poster=poster.png
 icon=icon.png
-require=\zul2
+require=zul2

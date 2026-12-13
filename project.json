@@ -1,12 +1,12 @@
 {
-    "$schema": "https://raw.githubusercontent.com/escapepz/project-zomboid-studio/refs/heads/42.17.0/pzstudio.schema.json",
+    "$schema": "https://raw.githubusercontent.com/escapepz/pzstudio/refs/heads/42.22.0-dev/pzstudio.schema.json",
     "workshop": {
         "title": "ZUL - Zomboid Unified Logging",
         "id": 3653948326,
         "visibility": "public",
         "tags": ["Build 42", "Framework", "Misc"]
     },
-    "excludes": ["zul_test", "zul_test_guardrails", "zul_test_performance"],
+    "excludes": [],
     "mods": {
         "zul": {
             "author": "escapepz",
@@ -17,22 +17,29 @@
         },
         "zul2": {
             "author": "escapepz",
-            "name": "zul2",
-            "description": "",
+            "name": "ZUL 2 - Zomboid Unified Logging",
+            "description": "A unified logging framework for Project Zomboid mods with multi-level logging support, child loggers, and configurable sandbox options. v2 adds a global print() hook that captures Lua print output into unified or per-mod log files.",
             "modversion": "2.0.0",
-            "versionMin": "42.13.1"
+            "versionMin": "42.22.0",
+            "incompatible": ["zul"]
         },
         "zul_test": {
-            "name": "zul_test",
-            "description": ""
+            "name": "ZUL Test",
+            "description": "",
+            "require": ["zul2"],
+            "build": {"devOnly": true}
         },
         "zul_test_guardrails": {
             "name": "zul_test_guardrails",
-            "description": ""
+            "description": "",
+            "require": ["zul2"],
+            "build": {"devOnly": true}
         },
         "zul_test_performance": {
             "name": "zul_test_performance",
-            "description": ""
+            "description": "",
+            "require": ["zul2"],
+            "build": {"devOnly": true}
         }
     }
 }

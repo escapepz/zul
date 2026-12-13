@@ -19,7 +19,7 @@
 |---|---|
 | Mod id | `zul2`, the second mod id in the Workshop item of v1 (`3653948326`); v1 stays available as `zul` (owner's decision of 2026-12-13; it replaces the earlier decision of a new workshop item not published under the same id as v1) |
 | Display name | proposed "ZUL 2 — Zomboid Unified Logging" (the user finalizes at packaging) |
-| Version | `modversion=2.0.0`, `versionMin=42.13.1` |
+| Version | `modversion=2.0.0`, `versionMin=42.22.0` |
 | `incompatible=` | `\zul` — **mandatory** (see §3: the subfolder layout drops the last-mod-wins mechanism → this is the sole layer blocking dual-enable in the ModSelector) |
 | `require=` | does not itself require v1; **consumer** declares `require=\zul2` (framework pattern — `require=` is the sole ordering mechanism the engine enforces, AGENTS.md §1.6) |
 
@@ -181,7 +181,7 @@ Currently **in-game is the ACTIVE gate** for every verification below:
 
 | Q | Question | Resolution |
 |---|---|---|
-| Q1 | Which id do the test mods bind for v2? | `zul_test*/42/mod.info` → `require=\zul2`; **re-exclude** from the Workshop build (the original config before 075ff32). Local dev-aliases (zul_dev/zul_test_dev junctions) are the dev machine's business and do not bind the repo |
+| Q1 | Which id do the test mods bind for v2? | `zul_test*/42/mod.info` → `require=\zul2`; **dev-only** in `project.json` (`build.devOnly`), so the Workshop build never contains them. Local dev-aliases (zul_dev/zul_test_dev junctions) are the dev machine's business and do not bind the repo |
 | Q2 | Dual-install acceptance bar by mod-list order (WARN does not fire in every order) | **Finalized: WARN must fire in EVERY order** — identity/conflict check is registered OUTSIDE the `firstInstall` guard (a separate one-shot flag). Order [v1,v2] (v1 stale hook runs silent): the boot-check catches `print ~= hookedPrint` → WARN + docs record "stale v1 hook behavior" as a limitation. NO takeover re-wrap (double-logging) — B-roadmap. Duplicate sandbox option rows when force-enabled → observed-and-documented |
 | Q3 | Does rotation cover logImpl? | **Print sinks only** (§5.2 scope); logImpl keeps immediate write; the wording of §8 is revised; buffered structured logs → B-roadmap |
 | Q4 | `incompatible=` one-directional → v1 companion patch? | **THEIRS — answered: NO patch v1.** One-way dual-enable through the server ini remains feasible → docs limitation; the identity WARN (the layer outside the guard) is the last layer. Planning still verifies the enforcement direction (expert/$V) so the docs are accurate |
