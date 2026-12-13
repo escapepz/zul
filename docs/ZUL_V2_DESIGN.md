@@ -61,7 +61,7 @@ zul2/
         zul.lua                           # COMPAT SHIM: `return require("zul2/zul")` — sole seam for require("zul")
       shared/zul2/
         zul.lua                           # real framework module (ZUL._VERSION = "2.0.0")
-        zul_init.lua                      # lifecycle (5-event chain as it is now)
+        zul_init.lua                      # lifecycle (reads the sandbox when the engine has it)
         zul_print_hook.lua                # print hook (unique basename — identity file)
 ```
 
@@ -82,10 +82,12 @@ zul2/
   the docs state it clearly. Print evil is in-game spam; losing menu capture does not harm the goal.
 - Scenario `zul_test_print_hook.lua` updates the expectation (load-time print → console).
 - First read, 2026-12-13, after the manual test: `initializeZUL` loads at `OnGameBoot` on a server
-  and on a client only. In single-player the engine loads the sandbox of the save after
-  `OnInitWorld` (`IsoWorld.java:1918-1923`), so there the first read is `OnInitGlobalModData`.
-  Before the change, four lines of the world initialization went to the sink in SP in every mode
-  (manual test G1).
+  only. In single-player the engine loads the sandbox of the save after `OnInitWorld`
+  (`IsoWorld.java:1918-1923`). On a client, `OnGameBoot` fires from `Core.ResetLua`
+  (`Core.java:3576`) before the sandbox arrives (`ConnectToServerState.java:126` and `:131-135`,
+  called at `:428` and `:435`). So on a client and in single-player the first read is
+  `OnInitGlobalModData`. Before the change, four lines of the world initialization went to the
+  sink in SP in every mode (manual test G1).
 
 ### 5.2 Size-aware rotation (APPROVED — kills the 10MB recreate consequence)
 - When the engine recreates the file at >10000 KB, all the old content is lost (F9). Under print-evil (~1MB/s) the

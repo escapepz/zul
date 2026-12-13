@@ -166,8 +166,9 @@ mandatory (architecture, not an option).
   OnInitGlobalModData, OnInitWorld, OnGameStart, OnServerStarted — [builder-check Q4] because
   OnGameStart does not fire on a dedicated server): `getCurrentCoroutine()` non-nil?
   `getCallframeTop` ok? does the walk see the hook frame? Fail → attribution off → unified.
-- Since 2026-12-13 `initializeZUL` reads on four of them: `OnGameBoot` loads on a server and on a
-  client only, and it no longer reads at `OnInitWorld` (README, "Initialization Lifecycle").
+- Since 2026-12-13 `initializeZUL` reads on four of them: `OnGameBoot` loads on a dedicated server
+  only, a client and single-player load at `OnInitGlobalModData`, and it no longer reads at
+  `OnInitWorld` (README, "Initialization Lifecycle").
 - Map-leg sanity (builder-check Q2): `getModFileReader(modID, "media/lua/shared/zul.lua",
   false)` with the modID "zul" itself — nil → the leg is dead → PerMod degrades to unified (not silent).
 
@@ -207,7 +208,7 @@ A fresh builder (general-purpose subagent) reads the doc + AGENTS.md + zul.lua/z
 | Q1 | The `GlobalLogLevel` gate dies silently when a server uses an include list; does the per-mod sink have a gate? | Minor — settled (the author's call) | §6.3: the gate reads globalLogLevel directly, bypass `shouldApplySandboxSettings`; gate before attribution; excluded mod passthrough is never gated |
 | Q2 | What does `getActivatedMods()` return (id vs folder, casing)? Does `getModFileReader` accept that key? | Minor — settled (the author's call + probe) | §6.4/§6.5: strip `\` prefix; matching case-insensitive; sanity probe getModFileReader with "zul" at Phase 0 — nil → PerMod degrades to unified, not silent |
 | Q3 | Flush coverage outside in-game unpaused (menu/pause/MP-quit) | Minor — settled (the author's call) | §6.3: OnTickEvenPaused flusher; menu/MP-quit loses ≤ the last buffer — stated clearly in the README (limitation #4) |
-| Q4 | Probe re-run on a dedicated server (OnGameStart does not fire) | Answered (project fact) | §6.5: 5-event chain like `initializeZUL` |
+| Q4 | Probe re-run on a dedicated server (OnGameStart does not fire) | Answered (project fact) | §6.5: five events; the probe does not read the sandbox |
 | Q5 | Per-mod sink shares a file with `ZUL.logImpl` (raw print mixes with the structured log) | **THEIRS — answered** | The user chose a separate sink: `writeLog(modID .. "_prints", chunk)` — separates print from the structured log, protects the structured log from the 10MB recreate of the print file |
 | Q6 | Who owns the 2s time check (anti-goal per-print cost) | Minor — settled (the author's call) | §6.3: the print path only checks the counter; the time check is exclusively in the flusher |
 | Q7 | Flush failure policy (memory unbounded vs console spam vs drop) | Minor — settled (the author's call) | §6.3: pcall writeLog; fail → degrade chunk via vanillaPrint + clear (rate limited by the flusher cadence) |

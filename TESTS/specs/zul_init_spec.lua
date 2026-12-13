@@ -53,9 +53,9 @@ describe("zul init", function()
         expect(Events.OnServerStarted._count() == 1).toBe(true)
     end)
 
-    it("reads at OnGameBoot on a server or a client, and not in SP", function()
+    it("reads at OnGameBoot on a server only", function()
         SandboxVars.ZUL = { GlobalLogLevel = 3, PrintHookMode = 2 }
-        local early = isServer() or isClient()
+        local early = isServer()
 
         Events.OnGameBoot._fire()
 
@@ -86,6 +86,7 @@ describe("zul init", function()
         expect(ZUL.sandboxOptions.loaded).toBe(false)
         expect(ZUL._initLogged).toBe(false)
         expect(findLog("searching for SandboxVars") ~= nil).toBe(true)
+        expect(#_pz_logs).toBe(1)
     end)
 
     it("waits when the ZUL block has no GlobalLogLevel yet", function()
@@ -96,6 +97,12 @@ describe("zul init", function()
 
         expect(ZUL.sandboxOptions.loaded).toBe(false)
         expect(findLog("initialized with sandbox settings") == nil).toBe(true)
+        expect(ZUL.sandboxOptions.printHookMode).toBe(nil)
+
+        SandboxVars.ZUL.GlobalLogLevel = 3
+        Events.OnGameStart._fire()
+
+        expect(ZUL.sandboxOptions.loaded).toBe(true)
     end)
 
     it("initializes only once across repeated events", function()
@@ -124,7 +131,7 @@ describe("zul init", function()
 
     it("prints pass through until the first read, also when SandboxVars holds a mode", function()
         _G.SandboxVars = { ZUL = { GlobalLogLevel = 3, PrintHookMode = 2 } }
-        local early = isServer() or isClient()
+        local early = isServer()
         print = __print_capture
         require("zul2/zul_print_hook")
 

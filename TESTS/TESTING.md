@@ -109,8 +109,9 @@ TESTS\run_gate2.cmd --ctx server        :: extra args forwarded straight to PzKa
   `LuaManager.thread`; the old runner does not repoint this field → `IsMainThread()`
   false → the event is `QueueEvent`-ed permanently (diag 2026-11-20). 0.2.1 wires
   `LuaManager.thread` into the runner's thread + adds regression spec
-  `trigger_event_spec` on the testkit side. The zul suite keeps the real-dispatch specs
-  (OnGameBoot/OnInitWorld) as a standing pin of the fix.
+  `trigger_event_spec` on the testkit side. The zul suite keeps the real-dispatch specs (they
+  assert that `OnGameBoot` and `OnInitWorld` leave the settings unloaded in SP) as a standing pin
+  of the fix.
 - **Ctx derived from `isServer()`/`isClient()` cannot be used at Gate 2**:
   the real statics read `GameServer.server`/`GameClient.client` — never
   boot → always false regardless of `--ctx`. Ctx can only be observed via

@@ -14,7 +14,7 @@ A unified logging framework for Project Zomboid mods with multi-level logging su
 What v2 changes over the v1 print hook:
 
 - **Print-hook modes unchanged**: v2 keeps the same 3 modes via the `ZUL.PrintHookMode` sandbox option — Disabled / Unified (Default) / Per Mod (per-mode details in the Print Hook section below).
-- **Boot passthrough**: prints that happen before sandbox settings load (mod load-time, main menu) now go to the console instead of being captured into the unified file.
+- **Boot passthrough**: prints that happen before sandbox settings load (mod load-time, main menu, and the start of the world on a client and in single-player) now go to the console instead of being captured into the unified file.
 - **File rotation**: print sinks rotate size-aware at ~8 MB, capped at 10 files per sink (`<base>` → `<base>_2` ... `<base>_10`; past the cap the last file is kept and the engine recreate applies to it).
 - **Identity/conflict WARN**: if `require("zul")` resolves to a non-v2 module (e.g. a v1+v2 dual-install forced via server ini, bypassing `incompatible=`) or another mod wraps `print()` after ZUL, a one-shot WARN is logged instead of failing silently.
 
@@ -142,7 +142,7 @@ Comma-separated list of mod names to exclude from ZUL sandbox settings.
 
 Since v2 (mod id `zul2`), ZUL can intercept the global `print()` function and route its output to file logs instead of the console. This is controlled by the **Print Hook Mode** sandbox option (`ZUL.PrintHookMode`):
 
-- **Disabled**: once ZUL has read the sandbox settings of the session, in-game `print()` behaves exactly as vanilla — everything goes to the console. Prints before that first read (mod load-time, main menu, and in single-player the world initialization) also go to the console, in every mode: the mode is unknown until then.
+- **Disabled**: once ZUL has read the sandbox settings of the session, in-game `print()` behaves exactly as vanilla — everything goes to the console. Prints before that first read (mod load-time, main menu, and the start of the world on a client and in single-player) also go to the console, in every mode: the mode is unknown until then.
 - **Unified (default)**: every intercepted print is buffered and flushed to a single session file: `Zomboid/Logs/<session>_ZUL_Prints.txt`.
 - **Per Mod**: prints are attributed to the source mod via callframe inspection and written to `Zomboid/Logs/<session>_<modID>_prints.txt`. The mod ID is normalized for the file name (characters unsafe on Windows/Unix file systems become `_`, length capped), so unusual mod IDs cannot break file creation.
 
@@ -338,11 +338,11 @@ end
 
 ## Initialization Lifecycle
 
-Project Zomboid's Lua environment initializes in stages, and the engine has the sandbox settings of the session at different moments: before `OnGameBoot` on a dedicated server and on a client, after `OnInitWorld` in single-player. ZUL reads them when the engine has them and refreshes later, in case they changed.
+Project Zomboid's Lua environment initializes in stages, and the engine has the sandbox settings of the session at different moments: before `OnGameBoot` on a dedicated server, later on a client and in single-player. ZUL reads them when the engine has them and refreshes later, in case they changed.
 
 ### Stage 1: First read
 
-On a dedicated server and on a client, ZUL loads the settings at `OnGameBoot`. In single-player it waits for `OnInitGlobalModData`, because there the engine loads the sandbox of the save after `OnInitWorld`. Until the first read, `ZUL.sandboxOptions.loaded` is `false`.
+On a dedicated server, ZUL loads the settings at `OnGameBoot`. On a client and in single-player it waits for `OnInitGlobalModData`: on a client, `OnGameBoot` fires before the server's sandbox arrives; in single-player, the engine loads the sandbox of the save after `OnInitWorld`. Until the first read, `ZUL.sandboxOptions.loaded` is `false`.
 
 ### Stage 2: Refresh
 
@@ -352,7 +352,7 @@ ZUL refreshes the settings at `OnInitGlobalModData`, `OnGameStart`, and `OnServe
 
 ### Effect on Early Logging
 
-Mods that log before the first read in single-player use the framework's default level (`INFO`). After it, all logs respect the sandbox configuration.
+Mods that log before the first read, on a client and in single-player, use the framework's default level (`INFO`). After it, all logs respect the sandbox configuration.
 
 ## Support
 

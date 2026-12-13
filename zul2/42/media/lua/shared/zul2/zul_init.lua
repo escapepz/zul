@@ -35,9 +35,9 @@ local function initializeZUL(force)
 end
 
 Events.OnGameBoot.Add(function()
-    -- A dedicated server and an MP client have the sandbox of the session before this event.
-    -- Single-player gets it only after OnInitWorld, so there the first read is later.
-    if isServer() or isClient() then
+    -- A dedicated server has the sandbox of the session before this event. A client and
+    -- single-player get it later, so there the first read is OnInitGlobalModData.
+    if isServer() then
         initializeZUL()
     end
 end)

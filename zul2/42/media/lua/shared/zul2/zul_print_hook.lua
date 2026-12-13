@@ -400,8 +400,8 @@ end
 if firstInstall then
     Events.OnTickEvenPaused.Add(flusher)
     Events.OnSave.Add(flushAll)
-    -- Phase 0 probe refresh chain (same 5 events as initializeZUL: OnGameStart never fires
-    -- on a dedicated server, OnServerStarted never fires on clients).
+    -- Phase 0 probe refresh chain (five events: OnGameStart never fires on a dedicated server,
+    -- OnServerStarted never fires on clients).
     Events.OnGameBoot.Add(probeEnvironment)
     Events.OnInitGlobalModData.Add(probeEnvironment)
     Events.OnInitWorld.Add(probeEnvironment)
