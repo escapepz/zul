@@ -96,6 +96,8 @@ function ZUL.loadSandboxOptions(force)
     ZUL.sandboxOptions.printHookMode = printHookModeMap[printHookMode] or "unified"
 
     ---@diagnostic disable-next-line: undefined-field
+    -- Names are only ever added: a reload keeps a name that left a list. A change of the
+    -- sandbox needs a restart (README, "Initialization Lifecycle").
     local includeMods = sandboxVars.ZUL.IncludeMods or ""
     if includeMods and includeMods ~= "" then
         for modName in string.gmatch(includeMods, "([^,]+)") do

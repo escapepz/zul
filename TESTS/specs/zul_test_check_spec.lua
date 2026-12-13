@@ -185,4 +185,17 @@ describe("zul_test check", function()
         expect(check.expectedLevel("OtherMod")).toBe(10)
         expect(check.expectedLevel("NeverListed")).toBe(30)
     end)
+
+    it("C09 holds when a list names the framework and its logger has a level of its own", function()
+        _G.SandboxVars.ZUL.ExcludeMods = "zul"
+        local check = loadCheck()
+        -- The framework's own logger has a level in a session (initializeZUL sets TRACE):
+        -- it wins over the sandbox, the rule C07 pins.
+        ZUL.setLevel("ZUL", "TRACE")
+
+        Events[FINISH_EVENT]._fire()
+
+        expect(consoleLine("[ZUL_TEST] PASS C09")).toBeTruthy()
+        expect(consoleLine("[ZUL_TEST] FAIL C09")).toBeNil()
+    end)
 end)

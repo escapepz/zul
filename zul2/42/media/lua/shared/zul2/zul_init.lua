@@ -135,8 +135,8 @@ end
 
 Events.OnGameBoot.Add(function()
     -- A server has the sandbox of the session before this event: a dedicated one, or the
-    -- server half of a co-op host. A client and single-player get it later, so there the
-    -- first read is OnInitGlobalModData.
+    -- server process a co-op host starts. A client and single-player get it later, so there
+    -- the first read is OnInitGlobalModData.
     if isServer() then
         initializeZUL()
     end

@@ -5,9 +5,10 @@
 -- scenario files put their functions in the buckets of four events through this
 -- module, and the module alone registers the handlers of those events: the
 -- first two events run their bucket; OnGameStart runs its bucket and finishes
--- the suite; OnServerStarted does the same, except on a co-op host, which is a
--- server and a client and ends at OnGameStart. So every scenario has run
--- before the verdict on every side.
+-- the suite; OnServerStarted does the same. Each side has one of the two: a
+-- dedicated server, and the server process a co-op host starts, end at
+-- OnServerStarted; a client and single-player end at OnGameStart. So every
+-- scenario of that side has run before the verdict.
 --
 -- The engine runs this file at load like every file under shared/, and a later
 -- require("zul_test/check") returns the table of that run. So the file does
@@ -242,11 +243,15 @@ function check.addScenario(event, fn)
     bucket[#bucket + 1] = fn
 end
 
---- The level the rules give a mod: the global level when the name applies, else
---- INFO, the default of the framework.
+--- The level the rules give a mod: a per-mod level when one is set (ZUL.setLevel),
+--- else the global level when the name applies, else INFO, the default of the framework.
 --- @param modName string
 --- @return number
 function check.expectedLevel(modName)
+    -- A per-mod level wins over the sandbox: the rule that C07 pins.
+    if ZUL.modLevels[modName] then
+        return ZUL.modLevels[modName]
+    end
     local raw = rawSettings()
     if appliesTo(raw, string.lower(modName)) then
         return LEVEL_MAP[raw.level] or 30
@@ -396,10 +401,10 @@ local function coreC09()
         local name = names[i]
         -- The framework itself is never managed, whatever the lists say.
         local applies = name ~= "zul" and appliesTo(raw, name)
-        local expected = applies and globalLevel or 30
         local spellings = { name, string.upper(name) }
         for j = 1, 2 do
             local spelling = spellings[j]
+            local expected = ZUL.modLevels[spelling] or (applies and globalLevel or 30)
             local got = ZUL.shouldApplySandboxSettings(spelling)
             local level = ZUL.getEffectiveLevel(spelling)
             if got ~= applies or level ~= expected then
@@ -661,8 +666,9 @@ Events.OnGameStart.Add(function()
 end)
 Events.OnServerStarted.Add(function()
     runBucket("OnServerStarted")
-    -- A co-op host is a server and a client: OnGameStart still runs the bucket of the client
-    -- there, so on a host the suite ends at OnGameStart.
+    -- Finishes unless this process is also a client. No process of the engine is both (a
+    -- co-op host starts its server as a second process); the guard costs nothing and keeps
+    -- the suite right if one ever is.
     if not isClient() then
         check.finish()
     end
