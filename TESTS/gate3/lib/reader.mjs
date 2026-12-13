@@ -1,7 +1,9 @@
 // The tail reader of a file that another process writes: the console file of the test
 // server. Each read() returns the text written since the last call, and nothing when the
 // file does not exist yet. The console file is size-limited and starts over when it is
-// full, so a file that got shorter than the offset is read from its start again.
+// full: a file that got shorter than the offset, or that was missing, is read from its
+// start again. A missing file has to start over too, because the next one may be longer
+// than the offset before the next read comes.
 
 import fs from "node:fs";
 
@@ -14,7 +16,10 @@ export function createTailReader(file) {
             try {
                 size = fs.statSync(file).size;
             } catch (error) {
-                if (error.code === "ENOENT") return "";
+                if (error.code === "ENOENT") {
+                    offset = 0;
+                    return "";
+                }
                 throw error;
             }
             if (size < offset) offset = 0;
@@ -32,7 +37,10 @@ export function createTailReader(file) {
                 }
             } catch (error) {
                 // Removed between the two calls: the next one starts over.
-                if (error.code === "ENOENT") return "";
+                if (error.code === "ENOENT") {
+                    offset = 0;
+                    return "";
+                }
                 throw error;
             }
             offset += read;

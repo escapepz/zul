@@ -55,6 +55,7 @@ test("iniText separates the mods with ; and gives the two ports different number
 test("findItemFolder finds the item by its content and skips ModTemplate", (t) => {
     const out = scratch(t, "out-one");
     write(path.join(out, "ModTemplate", "Contents", "mods", "x", "42", "mod.info"), "id=x\n");
+    write(path.join(out, "ModTemplate", "Contents", "mods", "zul2", "42", "mod.info"), "id=zul2\n");
     write(path.join(out, "ZUL item", "Contents", "mods", "zul2", "42", "mod.info"), "id=zul2\n");
     assert.equal(findItemFolder(out), path.join(out, "ZUL item"));
 });
@@ -66,7 +67,13 @@ test("findItemFolder refuses zero and two item folders", (t) => {
     for (const name of ["old", "new"]) {
         write(path.join(two, name, "Contents", "mods", "zul2", "42", "mod.info"), "id=zul2\n");
     }
-    assert.throws(() => findItemFolder(two), /two item folders hold Contents\/mods\/zul2/);
+    assert.throws(
+        () => findItemFolder(two),
+        (error) =>
+            /^two item folders hold Contents\/mods\/zul2: /.test(error.message) &&
+            error.message.includes(path.join(two, "old")) &&
+            error.message.includes(path.join(two, "new")),
+    );
 });
 
 test("changedFiles reports a file whose bytes differ, also one that is not Lua", (t) => {

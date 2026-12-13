@@ -37,3 +37,14 @@ test("starts over when the file gets shorter", (t) => {
     fs.writeFileSync(file, "new");
     assert.equal(reader.read(), "new");
 });
+
+test("starts over when the file was deleted and written again, longer", (t) => {
+    const file = scratch(t);
+    const reader = createTailReader(file);
+    fs.writeFileSync(file, "0123456789");
+    assert.equal(reader.read(), "0123456789");
+    fs.rmSync(file);
+    assert.equal(reader.read(), "");
+    fs.writeFileSync(file, "0123456789abcdefghijklmnopqrstuvwxyz");
+    assert.equal(reader.read(), "0123456789abcdefghijklmnopqrstuvwxyz");
+});

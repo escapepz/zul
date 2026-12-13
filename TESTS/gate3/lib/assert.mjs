@@ -15,14 +15,23 @@ const LOG_HEADER = /^LOG  : \S+\s+f:\d+ st:[\d,]+> /;
 const CLOSEST_MAX = 3;
 const CLOSEST_WIDTH = 200;
 
+// The message of a line, and whether it is the copy of the DebugLog file: the line without
+// the timestamp, without the header, and without the period that copy ends it with.
+function splitLine(line) {
+    if (!DEBUGLOG_COPY.test(line)) {
+        return { timestamped: false, message: line.replace(LOG_HEADER, "") };
+    }
+    const message = line.replace(DEBUGLOG_COPY, "").replace(LOG_HEADER, "").replace(/\.$/, "");
+    return { timestamped: true, message };
+}
+
 // The lines whose message begins with the marker. The console text holds every line
 // twice, once per file, so each file is counted on its own and the larger count is used.
 function countLines(consoleText, marker) {
     let consoleFile = 0;
     let debugLog = 0;
     for (const line of consoleText.split("\n")) {
-        const timestamped = DEBUGLOG_COPY.test(line);
-        const message = (timestamped ? line.replace(DEBUGLOG_COPY, "") : line).replace(LOG_HEADER, "");
+        const { timestamped, message } = splitLine(line);
         if (!message.startsWith(marker)) continue;
         if (timestamped) debugLog++;
         else consoleFile++;
@@ -35,16 +44,21 @@ function tokens(text) {
     return text.split(/\s+/).filter((token) => token !== "");
 }
 
-// The lines of a text that came closest to an expected text: those that share at least
-// one token with it, compared as is. The closest first: the most shared tokens, then the
-// fewest tokens in the line (a line about as long as the expected text is the closer
-// one), then the order of the text.
+// The lines of a text that came closest to an expected text, compared on their message:
+// those that share at least one token with it, compared as is. The console text holds every
+// line twice, once per file, so a message is kept once, at its first occurrence. The
+// closest first: the most shared tokens, then the fewest tokens in the message (a line
+// about as long as the expected text is the closer one), then the order of the text.
 function closestLines(expected, text) {
     const wanted = new Set(tokens(expected));
+    const seen = new Set();
     const ranked = [];
     const lines = text.split(/\r\n|\n|\r/);
     for (let order = 0; order < lines.length; order++) {
-        const found = tokens(lines[order]);
+        const { message } = splitLine(lines[order]);
+        if (seen.has(message)) continue;
+        seen.add(message);
+        const found = tokens(message);
         let shared = 0;
         for (const token of found) {
             if (wanted.has(token)) shared++;

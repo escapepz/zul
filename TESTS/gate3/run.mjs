@@ -6,7 +6,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SetupError, loadConfig, parseArgs } from "./lib/config.mjs";
-import { checkBuild, ensureOwnedCacheDir, requireFreshBuild } from "./lib/provision.mjs";
+import {
+    checkBuild,
+    ensureOwnedCacheDir,
+    requireFreshBuild,
+    requireMirroredFolders,
+} from "./lib/provision.mjs";
 import { SCENARIOS, findScenario } from "./lib/scenarios.mjs";
 
 // TESTS/gate3, then the root of the repository: two folders up.
@@ -27,13 +32,15 @@ function selectScenarios(filter) {
 // The local file holds the paths of the machine. It is not in git.
 function readLocalConfig() {
     if (!fs.existsSync(LOCAL_CONFIG)) return {};
+    let parsed;
     try {
-        const parsed = JSON.parse(fs.readFileSync(LOCAL_CONFIG, "utf8"));
-        const isObject = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
-        return isObject ? parsed : {};
+        parsed = JSON.parse(fs.readFileSync(LOCAL_CONFIG, "utf8"));
     } catch (error) {
         throw new SetupError(`TESTS/gate3/local.config.json is not valid JSON: ${error.message}`);
     }
+    const isObject = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
+    if (!isObject) throw new SetupError("TESTS/gate3/local.config.json must hold a JSON object");
+    return parsed;
 }
 
 // One line of the check: two spaces, the label in a column of 13 characters, the value.
@@ -42,10 +49,11 @@ function line(label, text) {
 }
 
 // Everything a run needs before it starts a server, without starting one. The answer a
-// run would give at each step is the answer here: a stale build ends the check with 2.
+// run would give at each step is the answer here: a stale build or a folder a run copies
+// that is not there ends the check with 2. The cache dir is touched only after that, as in
+// a run.
 function check(cfg, selected) {
     console.log("GATE3 check");
-    ensureOwnedCacheDir(cfg.cacheDir);
     line("pzHome:", `${cfg.pzHome} (java: ok, jar: ok)`);
     const { itemFolder, stale } = checkBuild(cfg);
     line("mods from:", itemFolder === null ? "source tree" : `built item ${itemFolder}`);
@@ -53,6 +61,8 @@ function check(cfg, selected) {
     if (itemFolder !== null) build = stale.length === 0 ? `ok (${stale.length} file(s) differ)` : "stale build";
     line("build:", build);
     requireFreshBuild(stale);
+    requireMirroredFolders(cfg, itemFolder);
+    ensureOwnedCacheDir(cfg.cacheDir);
     line("cacheDir:", cfg.cacheDir);
     line("port:", `${cfg.port} (game port ${cfg.port + 1})`);
     const ids = selected.map((scenario) => scenario.id).join(", ");

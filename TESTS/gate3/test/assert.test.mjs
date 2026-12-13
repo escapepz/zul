@@ -23,6 +23,14 @@ const evidence = (over = {}) => ({
     ...over,
 });
 const cfg = { strictExit: false };
+// The two shapes a Lua print has in the two files the console text is made of. The DebugLog
+// file repeats every line of the console file, with a timestamp in front and a period at the end.
+const CONSOLE_FILE = "LOG  : Lua          f:0 st:135,338,359> ";
+const DEBUG_LOG = "[13-12-26 14:56:53.052] LOG  : Lua          f:0 st:135,338,359> ";
+const bothFiles = (lines) =>
+    lines.map((line) => CONSOLE_FILE + line).join("\n") +
+    "\n" +
+    lines.map((line) => DEBUG_LOG + line + ".").join("\n");
 
 test("passes when every expectation holds", () => {
     const r = judge(scenario, evidence(), cfg);
@@ -86,6 +94,21 @@ test("the numbers of the RAW line compare as numbers", () => {
     const r = judge(scenario, evidence({ console: consoleText }), cfg);
     assert.equal(r.ok, true);
     assert.deepEqual(r.failures, []);
+});
+
+test("one suite run is one verdict in the shapes of the two files", () => {
+    const lines = [RAW, "[ZUL_TEST] probe-after-start", "[ZUL_TEST] VERDICT PASS"];
+    const r = judge(scenario, evidence({ console: bothFiles(lines) }), cfg);
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.failures, []);
+});
+
+test("a second verdict in one file only is two verdicts", () => {
+    const lines = [RAW, "[ZUL_TEST] probe-after-start", "[ZUL_TEST] VERDICT PASS"];
+    const consoleText = bothFiles(lines) + "\n" + DEBUG_LOG + "[ZUL_TEST] VERDICT PASS.";
+    assert.deepEqual(judge(scenario, evidence({ console: consoleText }), cfg).failures, [
+        "verdict: 2 VERDICT lines, expected 1",
+    ]);
 });
 
 test("a failed expectation names the lines that came closest", () => {

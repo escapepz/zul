@@ -63,3 +63,11 @@ test("the defaults: cache dir, port, heap, the filter", (t) => {
     assert.deepEqual(cfg.filter, ["disabled", "permod"]);
     assert.equal(cfg.serverName, "zul_gate3");
 });
+
+test("an unknown flag is a setup error", () => {
+    assert.throws(() => parseArgs(["--nope"]), /unknown flag: --nope/);
+});
+
+test("a flag without a value is a setup error", () => {
+    assert.throws(() => parseArgs(["--port"]), /missing value for flag: --port/);
+});

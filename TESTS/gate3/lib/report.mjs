@@ -5,6 +5,7 @@
 //   { id, lua, files, exit, seconds, result, ok, failures, closest }
 // lua, files, exit, seconds and result are the columns of the table. failures holds the
 // messages of judge. closest holds, for a failure that has lines, { failure, lines }.
+// A result passes only when its ok is true.
 
 const COLUMNS = ["id", "lua", "files", "exit", "seconds", "result"];
 
@@ -13,8 +14,9 @@ function show(value) {
     return value === undefined || value === null || value === "" ? "-" : String(value);
 }
 
-function failed(result) {
-    return result.ok === false;
+// A result passes only when it says so: a missing ok is not a pass.
+function passed(result) {
+    return result.ok === true;
 }
 
 /**
@@ -28,7 +30,7 @@ export function formatReport(header, results) {
         lines.push(COLUMNS.map((column) => show(result[column])).join("  "));
     }
     for (const result of results) {
-        if (!failed(result)) continue;
+        if (passed(result)) continue;
         lines.push(`FAIL ${show(result.id)}`);
         for (const failure of result.failures ?? []) {
             lines.push(`    ${failure}`);
@@ -36,17 +38,18 @@ export function formatReport(header, results) {
             for (const line of entry?.lines ?? []) lines.push(`        closest: ${line}`);
         }
     }
-    const passed = results.length - results.filter(failed).length;
+    // PASS only for at least one result, and all of them passed.
+    const count = results.filter(passed).length;
     lines.push(
-        passed === results.length
+        count > 0 && count === results.length
             ? "GATE3 VERDICT: PASS"
-            : `GATE3 VERDICT: FAIL (passed ${passed} of ${results.length})`,
+            : `GATE3 VERDICT: FAIL (passed ${count} of ${results.length})`,
     );
     return lines.join("\n") + "\n";
 }
 
-/** 2 for a setup error, 1 for any result that is not ok, else 0. */
+/** 2 for a setup error; 0 only for at least one result, and all of them passed; else 1. */
 export function exitCode(results, setupError) {
     if (setupError) return 2;
-    return results.some(failed) ? 1 : 0;
+    return results.length > 0 && results.every(passed) ? 0 : 1;
 }

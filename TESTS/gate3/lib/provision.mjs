@@ -1,6 +1,6 @@
 // Everything the test server needs in its cache dir before one scenario starts (spec 7.5,
 // steps 1 to 7). The harness writes only inside the cache dir: it cleans a folder only
-// when the marker is there, and it never deletes or copies through a link.
+// when the marker is there, and it never deletes, copies or writes through a link.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -19,11 +19,19 @@ const ITEM_MODS = ["zul", "zul2"];
 const TEST_MODS = ["zul_test", "zul_test_dep"];
 // The two folders of zul2 that the stale-build guard compares (spec 7.5, step 2).
 const GUARDED_PARTS = ["42/media", "common/media"];
+// The options of the ZUL block, in the order of spec 7.6. Any other option comes after them.
+const SANDBOX_ORDER = ["GlobalLogLevel", "IncludeMods", "ExcludeMods", "PrintHookMode"];
 
 /** The sandbox file of the server (spec 7.6): only the ZUL block, with what the scenario sets. */
 export function sandboxText(sandbox = {}) {
+    const keys = Object.keys(sandbox);
+    const ordered = [
+        ...SANDBOX_ORDER.filter((key) => keys.includes(key)),
+        ...keys.filter((key) => !SANDBOX_ORDER.includes(key)),
+    ];
     const lines = ["SandboxVars = {", "    ZUL = {"];
-    for (const [option, value] of Object.entries(sandbox)) {
+    for (const option of ordered) {
+        const value = sandbox[option];
         if (value === undefined || value === null) continue;
         lines.push(`        ${option} = ${typeof value === "string" ? `"${value}"` : value},`);
     }
@@ -70,13 +78,18 @@ export function findItemFolder(workshopOut) {
     return found[0];
 }
 
+// A read error is a setup error, with the reason as the system names it.
+function unreadable(file, error) {
+    return new SetupError(`cannot read ${file}: ${error.code ?? error.message}`);
+}
+
 // Every file under dir, as a relative path with slashes.
 function listFiles(dir, base, out) {
     let entries;
     try {
         entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-        return;
+    } catch (error) {
+        throw unreadable(dir, error);
     }
     for (const entry of entries) {
         const relative = base === "" ? entry.name : `${base}/${entry.name}`;
@@ -88,16 +101,35 @@ function listFiles(dir, base, out) {
     }
 }
 
-// True when both paths are files with the same bytes.
+function sizeOf(file) {
+    try {
+        return fs.statSync(file).size;
+    } catch (error) {
+        throw unreadable(file, error);
+    }
+}
+
+function bytesOf(file) {
+    try {
+        return fs.readFileSync(file);
+    } catch (error) {
+        throw unreadable(file, error);
+    }
+}
+
+// True when both paths are files with the same bytes. False when the build lacks the file:
+// that is a stale build, not an error of the harness. Any other read error is one.
 function sameBytes(source, built) {
     let stat;
     try {
         stat = fs.statSync(built);
-    } catch {
-        return false;
+    } catch (error) {
+        if (error.code === "ENOENT" || error.code === "ENOTDIR") return false;
+        throw unreadable(built, error);
     }
-    if (!stat.isFile() || stat.size !== fs.statSync(source).size) return false;
-    return fs.readFileSync(source).equals(fs.readFileSync(built));
+    if (!stat.isFile()) return false;
+    if (stat.size !== sizeOf(source)) return false;
+    return bytesOf(source).equals(bytesOf(built));
 }
 
 /**
@@ -135,17 +167,18 @@ export function ensureOwnedCacheDir(cacheDir) {
     if (!fs.existsSync(marker)) fs.writeFileSync(marker, MARKER_TEXT);
 }
 
-// A delete or a copy through a link would reach outside the cache dir. So every folder
-// that exists between the target and the cache dir (the one that holds the marker) has
-// to be a real folder. The cache dir itself is the one the user chose.
+// A delete, a copy or a write through a link would reach outside the cache dir. So every
+// folder that exists between the target and the cache dir has to be a real folder, the
+// cache dir included. The link is checked before the marker: a link that leads to another
+// marked folder is refused too. What is above the cache dir is not ours to judge.
 function refuseLink(target) {
     let dir = target;
     for (;;) {
-        if (fs.existsSync(path.join(dir, MARKER))) return;
         const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
         if (stat !== undefined && stat.isSymbolicLink()) {
             throw new SetupError(`refusing to replace a link: ${target}`);
         }
+        if (fs.existsSync(path.join(dir, MARKER))) return;
         const parent = path.dirname(dir);
         if (parent === dir) return;
         dir = parent;
@@ -205,25 +238,49 @@ export function requireFreshBuild(stale) {
     }
 }
 
+// What a run copies into the cache dir: the source and the destination of each folder. The
+// item comes from the source tree under --from-source, else from the built item.
+function mirrorPlan(cfg, itemFolder) {
+    const itemSource = cfg.fromSource ? cfg.repoRoot : path.join(itemFolder, "Contents", "mods");
+    return [
+        ...ITEM_MODS.map((id) => [path.join(itemSource, id), path.join(cfg.cacheDir, ...ITEM_FOLDER, id)]),
+        ...TEST_MODS.map((id) => [path.join(cfg.repoRoot, id), path.join(cfg.cacheDir, "mods", id)]),
+    ];
+}
+
+function isFolder(folder) {
+    try {
+        return fs.statSync(folder).isDirectory();
+    } catch (error) {
+        if (error.code === "ENOENT") return false;
+        throw unreadable(folder, error);
+    }
+}
+
+/** Every folder a run copies has to be there. A run and --check ask before anything is written. */
+export function requireMirroredFolders(cfg, itemFolder) {
+    for (const [source] of mirrorPlan(cfg, itemFolder)) {
+        if (!isFolder(source)) throw new SetupError(`missing mod folder: ${source}`);
+    }
+}
+
 /**
- * Prepares the cache dir for one scenario: spec 7.5, steps 1 to 7.
+ * Prepares the cache dir for one scenario: spec 7.5, steps 1 to 7. Everything that can
+ * stop a run is checked before the first write.
  * @returns {{ consoleFile: string, logsDir: string, saveDir: string }}
  */
 export function provision(cfg, scenario) {
-    ensureOwnedCacheDir(cfg.cacheDir);
     requireGameFiles(cfg.pzHome);
     const { itemFolder, stale } = checkBuild(cfg);
     requireFreshBuild(stale);
+    requireMirroredFolders(cfg, itemFolder);
 
-    const itemSource = cfg.fromSource ? cfg.repoRoot : path.join(itemFolder, "Contents", "mods");
-    for (const id of ITEM_MODS) {
-        mirror(path.join(itemSource, id), path.join(cfg.cacheDir, ...ITEM_FOLDER, id));
-    }
-    for (const id of TEST_MODS) {
-        mirror(path.join(cfg.repoRoot, id), path.join(cfg.cacheDir, "mods", id));
-    }
+    ensureOwnedCacheDir(cfg.cacheDir);
+    for (const [source, destination] of mirrorPlan(cfg, itemFolder)) mirror(source, destination);
 
+    // The only writes that are neither a delete nor a copy: guarded like the others.
     const serverDir = path.join(cfg.cacheDir, "Server");
+    refuseLink(serverDir);
     fs.mkdirSync(serverDir, { recursive: true });
     fs.writeFileSync(path.join(serverDir, `${SERVER_NAME}.ini`), iniText(scenario.mods, cfg.port));
     fs.writeFileSync(

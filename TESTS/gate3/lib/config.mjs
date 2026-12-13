@@ -51,8 +51,10 @@ export function parseArgs(argv) {
         if (Object.hasOwn(BOOLEAN_FLAGS, arg)) {
             flags[BOOLEAN_FLAGS[arg]] = true;
         } else if (Object.hasOwn(VALUE_FLAGS, arg)) {
+            // The next token is the value, even when it starts with a dash: the check of
+            // the value then says what is wrong with it.
             const value = argv[i + 1];
-            if (value === undefined || value.startsWith("-")) {
+            if (value === undefined) {
                 throw new SetupError(`missing value for flag: ${arg}`);
             }
             flags.options[VALUE_FLAGS[arg]] = value;
