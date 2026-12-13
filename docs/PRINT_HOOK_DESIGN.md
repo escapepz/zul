@@ -1,4 +1,4 @@
-# Design: Print Hook — intercepting the global `print` → file log (ZUL v1.3.0)
+# Design: Print Hook — intercepting the global `print` → file log (ZUL 2)
 
 > **STATUS: FINAL — every question has been closed (builder check 7/7), waiting for the user to approve moving on to
 > writing-plans.** Worktree `<worktree>`,
@@ -166,9 +166,10 @@ mandatory (architecture, not an option).
   OnInitGlobalModData, OnInitWorld, OnGameStart, OnServerStarted — [builder-check Q4] because
   OnGameStart does not fire on a dedicated server): `getCurrentCoroutine()` non-nil?
   `getCallframeTop` ok? does the walk see the hook frame? Fail → attribution off → unified.
-- Since 2026-12-13 `initializeZUL` reads on four of them: `OnGameBoot` loads on a dedicated server
-  only, a client and single-player load at `OnInitGlobalModData`, and it no longer reads at
-  `OnInitWorld` (README, "Initialization Lifecycle").
+- Since 2026-12-13 `initializeZUL` reads on four of them: `OnGameBoot` loads on a server only
+  (a dedicated one, or the server half of a co-op host), a client and single-player load at
+  `OnInitGlobalModData`, and it no longer reads at `OnInitWorld` (README, "Initialization
+  Lifecycle").
 - Map-leg sanity (builder-check Q2): `getModFileReader(modID, "media/lua/shared/zul.lua",
   false)` with the modID "zul" itself — nil → the leg is dead → PerMod degrades to unified (not silent).
 

@@ -3,4 +3,4 @@ id=zul_test_performance
 description=
 poster=poster.png
 icon=icon.png
-require=\zul
+require=zul2

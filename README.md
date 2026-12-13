@@ -9,7 +9,7 @@ A unified logging framework for Project Zomboid mods with multi-level logging su
 
 ## ZUL 2 (`zul2`) — what changed
 
-**ZUL 2 ships in the same Workshop item as v1, as a second mod id: `zul2`** (repo folder `zul2/`, version 2.0.0; v1 stays available unchanged as `zul`). Its `mod.info` declares `incompatible=\zul`, so the mod selector cannot enable both at once — enable zul2, disable v1. **No save migration is needed**: v2 ships a `require("zul")` compatibility shim (`shared/zul.lua` forwarding to the zul2 module), so existing ZUL-dependent mods keep working unchanged.
+**ZUL 2 ships in the same Workshop item as v1, as a second mod id: `zul2`** (repo folder `zul2/`, version 2.0.0; v1 stays available unchanged as `zul`). Its `mod.info` declares `incompatible=zul`, so the mod selector cannot enable both at once — enable zul2, disable v1. **No save migration is needed**: v2 ships a `require("zul")` compatibility shim (`shared/zul.lua` forwarding to the zul2 module), so existing ZUL-dependent mods keep working unchanged.
 
 What v2 changes over the v1 print hook:
 
@@ -28,7 +28,7 @@ Limitations that remain:
 
 Benchmark numbers for zul2 are pending (in-game `ZUL_StartPrintBenchmark()` console runs).
 
-The rest of this document describes ZUL v1, which still ships unchanged (a frozen copy of branch `v1` in `zul/`).
+The rest of this document describes ZUL v1, which still ships unchanged (a frozen copy of branch `v1` in `zul/`), with one exception: the sections "Print Hook" and "Initialization Lifecycle" describe ZUL 2 (`zul2`). v1 reads the settings at `OnGameBoot` on every side.
 
 ## 📚 Documentation
 
@@ -338,11 +338,11 @@ end
 
 ## Initialization Lifecycle
 
-Project Zomboid's Lua environment initializes in stages, and the engine has the sandbox settings of the session at different moments: before `OnGameBoot` on a dedicated server, later on a client and in single-player. ZUL reads them when the engine has them and refreshes later, in case they changed.
+Project Zomboid's Lua environment initializes in stages, and the engine has the sandbox settings of the session at different moments: before `OnGameBoot` on a server (a dedicated one, or the server half of a co-op host), later on a client and in single-player. ZUL reads them when the engine has them and refreshes later, in case they changed.
 
 ### Stage 1: First read
 
-On a dedicated server, ZUL loads the settings at `OnGameBoot`. On a client and in single-player it waits for `OnInitGlobalModData`: on a client, `OnGameBoot` fires before the server's sandbox arrives; in single-player, the engine loads the sandbox of the save after `OnInitWorld`. Until the first read, `ZUL.sandboxOptions.loaded` is `false`.
+On a server, ZUL loads the settings at `OnGameBoot`. On a client and in single-player it waits for `OnInitGlobalModData`: on a client, `OnGameBoot` fires before the server's sandbox arrives; in single-player, the engine loads the sandbox of the save after `OnInitWorld`. A co-op host is a server and a client in one process: both moments apply to it, and the read at `OnInitGlobalModData` is always there. Until the first read, `ZUL.sandboxOptions.loaded` is `false`.
 
 ### Stage 2: Refresh
 

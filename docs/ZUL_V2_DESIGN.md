@@ -20,15 +20,15 @@
 | Mod id | `zul2`, the second mod id in the Workshop item of v1 (`3653948326`); v1 stays available as `zul` (owner's decision of 2026-12-13; it replaces the earlier decision of a new workshop item not published under the same id as v1) |
 | Display name | proposed "ZUL 2 — Zomboid Unified Logging" (the user finalizes at packaging) |
 | Version | `modversion=2.0.0`, `versionMin=42.22.0` |
-| `incompatible=` | `\zul` — **mandatory** (see §3: the subfolder layout drops the last-mod-wins mechanism → this is the sole layer blocking dual-enable in the ModSelector) |
-| `require=` | does not itself require v1; **consumer** declares `require=\zul2` (framework pattern — `require=` is the sole ordering mechanism the engine enforces, AGENTS.md §1.6) |
+| `incompatible=` | `zul` — **mandatory** (see §3: the subfolder layout drops the last-mod-wins mechanism → this is the sole layer blocking dual-enable in the ModSelector) |
+| `require=` | does not itself require v1; **consumer** declares `require=zul2` (framework pattern — `require=` is the sole ordering mechanism the engine enforces, AGENTS.md §1.6) |
 
 ## 3. Dual-install & identity
 
 Engine mechanism (verified): the subfolder layout means **no file collision left** with v1 → if the user
 forces both through the server ini, **both run together → double print hook**. Three defense layers:
 
-1. `incompatible=\zul` — blocks dual-enable in the ModSelector (main layer).
+1. `incompatible=zul` — blocks dual-enable in the ModSelector (main layer).
 2. **Identity bootstrap:** `zul2/.../zul_print_hook.lua` is the unique-of-v2 file, always runs regardless of
    order. It checks the module received from `require("zul")`: if the marker `ZUL._VERSION == "2.0.0"` is missing
    (i.e. the shim is overridden by v1 / a messy environment) → **WARN emitted once** + the hook still works on the module
@@ -36,9 +36,9 @@ forces both through the server ini, **both run together → double print hook**.
 3. **Schema parity:** every old sandbox option keeps its type/numValues (`ZUL.*` table name unchanged)
    — schema drift causes clamp ping-pong via `updateFromLua()` (verified). The new option (`ZUL.PrintHookMode`)
    is added with a Lua-side fallback (already present).
-4. **`loadModAfter=\zul`** is also declared in the v2 mod.info [expert round 4, APPROVED]: zero runtime
-   effect (only biases the UI Auto Sort) but when the user uses Auto Sort, v2 sits below v1 → wins the slot
-   `require("zul")`. Harmless.
+4. `loadModAfter=zul` was decided in the expert round 4 and dropped on 2026-12-13: the generated
+   `mod.info` of v2 does not declare it. `incompatible=zul` (item 1) is the layer that blocks
+   dual-enable, and `require=zul2` in a consumer stays the ordering mechanism the engine enforces.
 5. **Runtime bypass docs [expert round 4]:** Java engine (`loadMods`/`ActiveMods`) does NOT enforce
    `incompatible=` — 3 dual-run scenarios: server ini `Mods=`, require-connivance, manual mods.txt.
    `incompatible=` is bidirectional in the **ModSelector UI** (declares one way, blocks both ways — verified)
@@ -54,7 +54,7 @@ zul2/
     mod.info                              # id=zul2, metadata version-independent
     media/lua/shared/translate/en/...     # sandbox.json + mod.json + sandbox_en.txt (EN)
   42/
-    mod.info                              # modversion=2.0.0, incompatible=\zul
+    mod.info                              # modversion=2.0.0, incompatible=zul
     media/sandbox-options.txt             # VERSION=1 header + 4 option (schema parity with v1)
     media/lua/
       shared/
@@ -188,7 +188,7 @@ Currently **in-game is the ACTIVE gate** for every verification below:
 
 | Q | Question | Resolution |
 |---|---|---|
-| Q1 | Which id do the test mods bind for v2? | `zul_test*/42/mod.info` → `require=\zul2`; **dev-only** in `project.json` (`build.devOnly`), so the Workshop build never contains them. Local dev-aliases (zul_dev/zul_test_dev junctions) are the dev machine's business and do not bind the repo |
+| Q1 | Which id do the test mods bind for v2? | `zul_test*/42/mod.info` → `require=zul2`; **dev-only** in `project.json` (`build.devOnly`), so the Workshop build never contains them. Local dev-aliases (zul_dev/zul_test_dev junctions) are the dev machine's business and do not bind the repo |
 | Q2 | Dual-install acceptance bar by mod-list order (WARN does not fire in every order) | **Finalized: WARN must fire in EVERY order** — identity/conflict check is registered OUTSIDE the `firstInstall` guard (a separate one-shot flag). Order [v1,v2] (v1 stale hook runs silent): the boot-check catches `print ~= hookedPrint` → WARN + docs record "stale v1 hook behavior" as a limitation. NO takeover re-wrap (double-logging) — B-roadmap. Duplicate sandbox option rows when force-enabled → observed-and-documented |
 | Q3 | Does rotation cover logImpl? | **Print sinks only** (§5.2 scope); logImpl keeps immediate write; the wording of §8 is revised; buffered structured logs → B-roadmap |
 | Q4 | `incompatible=` one-directional → v1 companion patch? | **THEIRS — answered: NO patch v1.** One-way dual-enable through the server ini remains feasible → docs limitation; the identity WARN (the layer outside the guard) is the last layer. Planning still verifies the enforcement direction (expert/$V) so the docs are accurate |

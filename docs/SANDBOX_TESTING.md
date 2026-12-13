@@ -139,8 +139,8 @@ _Verifies that the client loads the settings of the server._
 
 ### Expected Result
 
-- Check the console logs for: `[ZUL] [INFO] ZUL Framework initialized with sandbox settings`, once the settings of the server have arrived.
-- `[ZUL] [TRACE] ZUL sandbox settings refreshed: GlobalLogLevel=2 PrintHookMode=2 IncludeMods=zul_client ExcludeMods=` appears only when a later refresh brings other values than the ones ZUL has. ZUL writes it once per change.
+- Check `<session>_ZUL.txt` for: `[CLIENT] [INFO] ZUL Framework initialized with sandbox settings`, once the settings of the server have arrived.
+- `[CLIENT] [TRACE] ZUL sandbox settings refreshed: GlobalLogLevel=2 PrintHookMode=2 IncludeMods=zul_client ExcludeMods=` appears in the same file only when a later refresh brings other values than the ones ZUL has. ZUL writes it once per change.
 - If you run the test module, it should show: `Mod Status - {modName=ZUL_Client, effectiveLevel=20, isIncluded=true, globalLevel=20}` (Level 20 is DEBUG).
 - This confirms the client loaded the server's configuration.
 

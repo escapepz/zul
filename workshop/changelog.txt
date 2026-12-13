@@ -1,6 +1,6 @@
 
 v2.0.0
-- second mod id (zul2) in the same Workshop item as ZUL v1, which stays available unchanged - marked incompatible=\zul so the mod selector blocks running both at once - enable zul2 and disable v1, no save migration needed
+- second mod id (zul2) in the same Workshop item as ZUL v1, which stays available unchanged - marked incompatible=zul so the mod selector blocks running both at once - enable zul2 and disable v1, no save migration needed
 - require("zul") compatibility shim: existing ZUL-dependent mods keep working unchanged
 - print hook 3 modes via ZUL.PrintHookMode (Disabled / Unified (Default) / Per Mod), with boot passthrough: prints before sandbox settings load go to the console
 - size-aware rotation for print sinks: ~8MB threshold, capped at 10 files per sink (base, base_2 ... base_10; past the cap the engine recreate applies to the last file)
