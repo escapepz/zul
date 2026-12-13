@@ -1,23 +1,48 @@
 // Gate 3: the headless dedicated server of the game, once per scenario, with the built
-// Workshop item. This file holds the command line, --list and --check; the run of the
-// scenarios comes with the runner. A SetupError prints one line and exits with 2.
+// Workshop item. This file holds the command line, --list, --check and the flow of a run
+// (spec 7.5, steps 8 to 12). A SetupError prints one line and exits with 2.
+//
+// runScenario and runAll are exported for a script that exercises the flow with a runner of
+// its own: the flow knows the server only through the run that runner.start gives back.
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { judge } from "./lib/assert.mjs";
 import { SetupError, loadConfig, parseArgs } from "./lib/config.mjs";
 import {
     checkBuild,
     ensureOwnedCacheDir,
+    provision,
     requireFreshBuild,
     requireMirroredFolders,
 } from "./lib/provision.mjs";
-import { SCENARIOS, findScenario } from "./lib/scenarios.mjs";
+import { exitCode, formatReport } from "./lib/report.mjs";
+import { createServerRunner } from "./lib/runner.mjs";
+import { SCENARIOS, findScenario, withCommon } from "./lib/scenarios.mjs";
 
 // TESTS/gate3, then the root of the repository: two folders up.
 const GATE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(GATE_DIR, "..", "..");
 const LOCAL_CONFIG = path.join(GATE_DIR, "local.config.json");
+
+// The waits of a scenario, in milliseconds (spec 7.5, steps 9 and 10): to the verdict; the
+// least and the most for the flush of the print hook; for the exit after quit; between two
+// reads of what the server wrote. A run takes them as they are. runScenario takes others,
+// for an exercise of the flow without a server.
+const VERDICT_TIMEOUT_MS = 300_000;
+const SETTLE_MIN_MS = 15_000;
+const SETTLE_MAX_MS = 45_000;
+const EXIT_TIMEOUT_MS = 60_000;
+const POLL_MS = 500;
+const TIMINGS = { VERDICT_TIMEOUT_MS, SETTLE_MIN_MS, SETTLE_MAX_MS, EXIT_TIMEOUT_MS, POLL_MS };
+
+// The first line of the table (spec 7.10): the columns of a result.
+const HEADER = "scenario  Lua verdict  files  exit  seconds  result";
+
+// A server that could not be ended keeps this process alive by its pipes. Once the run is
+// reported, the harness does not wait for it.
+const EXIT_GRACE_MS = 1000;
 
 // The scenarios that the positional ids select: all of them when there is none.
 function selectScenarios(filter) {
@@ -71,7 +96,305 @@ function check(cfg, selected) {
     return 0;
 }
 
-function main() {
+// The run of one scenario as the flow sees it. exitInfo is what run.exit resolved to, null
+// while the process is alive. wait(ms) waits for the end for ms at the most, and gives what
+// run.exit resolved to, or null when the process is still alive.
+function createWatch(run) {
+    const watch = {
+        run,
+        exitInfo: null,
+        async wait(ms) {
+            let timer;
+            const timeout = new Promise((resolve) => {
+                timer = setTimeout(() => resolve(null), ms);
+            });
+            try {
+                const info = await Promise.race([run.exit, timeout]);
+                if (info !== null) watch.exitInfo = info;
+                return info;
+            } finally {
+                clearTimeout(timer);
+            }
+        },
+    };
+    return watch;
+}
+
+// Step 3. Why the wait for the verdict ended: the server did not start, the verdict is
+// there, the process ended, or the time is up. The console text is read once more after the
+// end of the process: its last lines count.
+async function waitForVerdict(ctx) {
+    const { run, watch, timings } = ctx;
+    const deadline = performance.now() + timings.VERDICT_TIMEOUT_MS;
+    for (;;) {
+        const setupError = run.setupError();
+        if (setupError !== null) return { kind: "setup", message: setupError };
+        if (run.verdict() !== null) return { kind: "verdict" };
+        if (watch.exitInfo !== null) return { kind: "ended" };
+        const remaining = deadline - performance.now();
+        if (remaining <= 0) return { kind: "timeout" };
+        await watch.wait(Math.min(timings.POLL_MS, remaining));
+    }
+}
+
+// The entries of Logs/, or none while the folder is not there yet.
+function logEntries(logsDir) {
+    try {
+        return fs.readdirSync(logsDir, { withFileTypes: true });
+    } catch (error) {
+        if (error.code === "ENOENT") return [];
+        throw error;
+    }
+}
+
+// The text of a file, as UTF-8. A file that is not there was not written: the empty string.
+function readText(file) {
+    try {
+        return fs.readFileSync(file, "utf8");
+    } catch (error) {
+        if (error.code === "ENOENT") return "";
+        throw error;
+    }
+}
+
+// Whether the settle line of the scenario has reached the place the scenario expects it: a
+// file of Logs/ whose name ends with the suffix, or the console text.
+function settleFound(settle, run, logsDir) {
+    if (settle === null || settle === undefined) return true;
+    if (settle.in === "console") return run.text().includes(settle.text);
+    if (settle.in === "log") {
+        return logEntries(logsDir).some((entry) => {
+            if (!entry.isFile() || !entry.name.endsWith(settle.suffix)) return false;
+            return readText(path.join(logsDir, entry.name)).includes(settle.text);
+        });
+    }
+    return false;
+}
+
+// Step 4. The flush of the print hook: wait until the settle line is where the scenario
+// expects it, for SETTLE_MIN_MS at the least and SETTLE_MAX_MS at the most. A line that
+// does not come is not a failure of this step: the judge names what is missing.
+async function settle(ctx) {
+    const { scenario, run, watch, logsDir, timings } = ctx;
+    const startedAt = performance.now();
+    for (;;) {
+        const elapsed = performance.now() - startedAt;
+        if (elapsed >= timings.SETTLE_MAX_MS || watch.exitInfo !== null) return;
+        if (elapsed >= timings.SETTLE_MIN_MS && settleFound(scenario.settle, run, logsDir)) return;
+        await watch.wait(Math.min(timings.POLL_MS, timings.SETTLE_MAX_MS - elapsed));
+    }
+}
+
+// Step 6. server-console.txt and Logs/ go to the artifact folder of the scenario.
+function collectArtifacts(ctx) {
+    const { artifactDir, consoleFile, logsDir } = ctx;
+    if (fs.existsSync(consoleFile)) {
+        fs.copyFileSync(consoleFile, path.join(artifactDir, "server-console.txt"));
+    }
+    const logsTo = path.join(artifactDir, "Logs");
+    for (const entry of logEntries(logsDir)) {
+        const from = path.join(logsDir, entry.name);
+        const to = path.join(logsTo, entry.name);
+        if (entry.isDirectory()) {
+            fs.cpSync(from, to, { recursive: true });
+        } else if (entry.isFile()) {
+            fs.mkdirSync(logsTo, { recursive: true });
+            fs.copyFileSync(from, to);
+        }
+    }
+}
+
+// Ends the process with kill, then waits for it to be gone. A process that is still alive
+// then is lost to the harness: the evidence is kept and the run ends here, before another
+// server starts.
+async function endByKill(ctx, reason) {
+    const { run, watch, timings } = ctx;
+    run.kill(reason);
+    if ((await watch.wait(timings.EXIT_TIMEOUT_MS)) === null) {
+        collectArtifacts(ctx);
+        throw new SetupError(
+            `the server did not end after the kill (pid ${run.pid}); the run stops here`,
+        );
+    }
+}
+
+// Every file of Logs/ as text, by its name: the judge reads a log by the end of its name.
+function readLogs(logsDir) {
+    const logs = new Map();
+    for (const entry of logEntries(logsDir)) {
+        if (entry.isFile()) logs.set(entry.name, readText(path.join(logsDir, entry.name)));
+    }
+    return logs;
+}
+
+// What the report and result.json keep for one scenario: the columns of the table, then
+// what the judge said, with the failures of the flow in front. end is how the server ended.
+function resultOf(scenario, judged, flowFailures, end) {
+    const failures = [...flowFailures, ...judged.failures];
+    const ok = judged.ok && flowFailures.length === 0;
+    const fileFailed = failures.some((failure) => /^(console|log) /.test(failure));
+    return {
+        id: scenario.id,
+        lua: end.verdict ?? "none",
+        files: fileFailed ? "FAIL" : "ok",
+        exit: end.forced ? "killed" : end.code,
+        seconds: end.seconds,
+        result: ok ? "PASS" : "FAIL",
+        ok,
+        failures,
+        closest: judged.closest,
+    };
+}
+
+// Steps 3 to 7, with the server started.
+async function runStarted(ctx) {
+    const { cfg, scenario, run, watch, logsDir, timings } = ctx;
+    const failures = [];
+    let forced = false;
+
+    // 3. To the verdict.
+    const verdictWait = await waitForVerdict(ctx);
+    if (verdictWait.kind === "setup") {
+        // The server did not start: it is ended, and the whole run ends with it.
+        await endByKill(ctx, verdictWait.message);
+        collectArtifacts(ctx);
+        throw new SetupError(verdictWait.message);
+    }
+    if (verdictWait.kind === "timeout") {
+        failures.push(`no verdict within ${timings.VERDICT_TIMEOUT_MS / 1000} s`);
+        forced = true;
+        await endByKill(ctx, failures[0]);
+    } else if (verdictWait.kind === "ended") {
+        const { seconds, code } = watch.exitInfo;
+        failures.push(`server exited after ${seconds} s with code ${code}, before the verdict`);
+    } else {
+        // 4. The flush of the print hook.
+        await settle(ctx);
+
+        // 5. quit, then the exit. A server that stays is ended.
+        run.send("quit");
+        if ((await watch.wait(timings.EXIT_TIMEOUT_MS)) === null) {
+            forced = true;
+            await endByKill(ctx, `no exit within ${timings.EXIT_TIMEOUT_MS / 1000} s after quit`);
+        }
+    }
+
+    // 6. What the server left behind.
+    const consoleText = run.text();
+    const logs = readLogs(logsDir);
+    const verdict = run.verdict();
+    collectArtifacts(ctx);
+
+    // 7. The judge.
+    const evidence = { console: consoleText, logs, verdict, forced };
+    const judged = judge(withCommon(scenario), evidence, cfg);
+    const { code, seconds } = watch.exitInfo;
+    return resultOf(scenario, judged, failures, { verdict, forced, code, seconds });
+}
+
+// The folders of the runs that this process made. One process is one run; a script that
+// exercises the flow makes several.
+const runFolders = new Set();
+
+// The artifact folder of a scenario (spec 7.10): <artifactRoot>/<scenario.id>/. The folder
+// of the run is new: one that is already there belongs to a run that started in the same
+// second, and its artifacts are not ours to replace.
+function makeArtifactDir(artifactDir) {
+    const runFolder = path.dirname(artifactDir);
+    if (!runFolders.has(runFolder)) {
+        fs.mkdirSync(path.dirname(runFolder), { recursive: true });
+        try {
+            fs.mkdirSync(runFolder);
+        } catch (error) {
+            if (error.code !== "EEXIST") throw error;
+            throw new SetupError(`the folder of this run already exists: ${runFolder}`);
+        }
+        runFolders.add(runFolder);
+    }
+    fs.mkdirSync(artifactDir, { recursive: true });
+}
+
+/**
+ * Spec 7.5, steps 8 to 12, for one scenario: provision, start, wait for the verdict,
+ * settle, quit, collect, judge. Whatever ends the call, a server that is still alive is
+ * ended first.
+ * @param {object} cfg the configuration of the run, with artifactRoot
+ * @param {object} scenario before withCommon
+ * @param {{ start(scenario: object): object }} runner
+ * @param {object} timings the five waits, in milliseconds
+ * @returns {Promise<object>} the result of the scenario
+ * @throws {SetupError} when the server did not start, or could not be ended
+ */
+export async function runScenario(cfg, scenario, runner, timings = TIMINGS) {
+    // 1. What the server needs in its cache dir.
+    const { consoleFile, logsDir } = provision(cfg, scenario);
+
+    // Where the artifacts of the scenario go, made before anything is written in it.
+    const artifactDir = path.join(cfg.artifactRoot, scenario.id);
+    makeArtifactDir(artifactDir);
+
+    // 2. The server.
+    const run = runner.start(scenario);
+    const watch = createWatch(run);
+    const ctx = { cfg, scenario, run, watch, consoleFile, logsDir, artifactDir, timings };
+    try {
+        return await runStarted(ctx);
+    } finally {
+        if (watch.exitInfo === null) run.kill("the scenario ended while the server was alive");
+    }
+}
+
+/**
+ * Every scenario in turn, then what the run leaves behind: result.json in the artifact
+ * folder of the run, the report and the exit code (spec 7.8 and 7.10). A SetupError ends
+ * the run: the scenarios that ran are reported, and the exit code is 2.
+ * @param {object} cfg the configuration of the run, with artifactRoot
+ * @param {object[]} selected the scenarios to run
+ * @param {{ start(scenario: object): object }} runner
+ * @param {object} timings the five waits, in milliseconds
+ * @returns {Promise<number>} the exit code of the command
+ */
+export async function runAll(cfg, selected, runner, timings = TIMINGS) {
+    const results = [];
+    let setupError = null;
+    for (const scenario of selected) {
+        try {
+            results.push(await runScenario(cfg, scenario, runner, timings));
+        } catch (error) {
+            if (!(error instanceof SetupError)) throw error;
+            setupError = error;
+            break;
+        }
+    }
+
+    // result.json goes into the folder of this run, the one this process made before the
+    // first start of a server. A run that never came that far leaves nothing, and a folder
+    // of another run is not written in.
+    if (runFolders.has(path.resolve(cfg.artifactRoot))) {
+        const summary = { results };
+        if (setupError !== null) summary.setupError = setupError.message;
+        fs.writeFileSync(
+            path.join(cfg.artifactRoot, "result.json"),
+            JSON.stringify(summary, null, 2) + "\n",
+        );
+    }
+    // With a setup error and nothing that ran, the one line of the error is the whole output.
+    if (setupError === null || results.length > 0) {
+        process.stdout.write(formatReport(HEADER, results));
+    }
+    if (setupError !== null) console.log(`GATE3 setup error: ${setupError.message}`);
+    return exitCode(results, setupError);
+}
+
+// The id of a run: the local time at its start.
+function runId(now = new Date()) {
+    const pad = (value) => String(value).padStart(2, "0");
+    const date = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
+    const time = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    return `${date}-${time}`;
+}
+
+async function main() {
     const flags = parseArgs(process.argv.slice(2));
     const selected = selectScenarios(flags.filter);
     // Listing the scenarios does not depend on the machine: it needs no configuration.
@@ -81,15 +404,40 @@ function main() {
     }
     const cfg = loadConfig({ flags, env: process.env, repoRoot: REPO, localConfig: readLocalConfig() });
     if (flags.check) return check(cfg, selected);
-    console.log("GATE3 setup error: running the scenarios is not built yet: use --list or --check");
-    return 2;
+
+    // The artifacts of the run (spec 7.10): <artifactRoot>/<scenario.id>/ and result.json.
+    const artifactRoot = path.join(cfg.repoRoot, ".tmp", "gate3", runId());
+    const runCfg = { ...cfg, artifactRoot };
+    return runAll(runCfg, selected, createServerRunner(runCfg));
 }
 
-try {
-    // Not process.exit(): it can cut off the lines that are still being written.
-    process.exitCode = main();
-} catch (error) {
-    if (!(error instanceof SetupError)) throw error;
-    console.log(`GATE3 setup error: ${error.message}`);
-    process.exitCode = 2;
+// True when this file is the program (node TESTS/gate3/run.mjs). A script that imports the
+// flow is not that, and gets no run.
+function isEntryPoint() {
+    const entry = process.argv[1];
+    if (entry === undefined) return false;
+    // Windows does not tell one letter case from another in the name of a file.
+    const fold = (file) => {
+        const real = fs.realpathSync.native(file);
+        return process.platform === "win32" ? real.toLowerCase() : real;
+    };
+    try {
+        return fold(path.resolve(entry)) === fold(fileURLToPath(import.meta.url));
+    } catch {
+        return false;
+    }
+}
+
+if (isEntryPoint()) {
+    try {
+        // Not process.exit(): it can cut off the lines that are still being written.
+        process.exitCode = await main();
+    } catch (error) {
+        if (!(error instanceof SetupError)) throw error;
+        console.log(`GATE3 setup error: ${error.message}`);
+        process.exitCode = 2;
+    }
+    // Fires only when something keeps this process alive after the run: a server that could
+    // not be ended.
+    setTimeout(() => process.exit(), EXIT_GRACE_MS).unref();
 }
