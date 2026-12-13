@@ -123,7 +123,7 @@ logger:info("ZUL Info message")
 
 ## Scenario 5: Server Synchronization (Multiplayer)
 
-_Verifies that the client correctly refreshes settings from the server._
+_Verifies that the client loads the settings of the server._
 
 ### Setup
 
@@ -134,14 +134,15 @@ _Verifies that the client correctly refreshes settings from the server._
 ### Execution
 
 1. Boot the game and join the server.
-2. ZUL will initialize on boot with local settings.
-3. Wait for the server sync to complete (usually happens during the loading screens).
+2. ZUL finds no sandbox of the session at boot, so it stays unloaded.
+3. The server's settings arrive during the loading screens; ZUL loads them then.
 
 ### Expected Result
 
-- Check the console logs for: `[ZUL] [TRACE] ZUL sandbox settings refreshed (Server Sync)`.
+- Check the console logs for: `[ZUL] [INFO] ZUL Framework initialized with sandbox settings`, once the settings of the server have arrived.
+- `[ZUL] [TRACE] ZUL sandbox settings refreshed: GlobalLogLevel=2 PrintHookMode=2 IncludeMods=zul_client ExcludeMods=` appears only when a later refresh brings other values than the ones ZUL has. ZUL writes it once per change.
 - If you run the test module, it should show: `Mod Status - {modName=ZUL_Client, effectiveLevel=20, isIncluded=true, globalLevel=20}` (Level 20 is DEBUG).
-- This confirms the client successfully overwrote its local boot settings with the server's configuration.
+- This confirms the client loaded the server's configuration.
 
 ---
 

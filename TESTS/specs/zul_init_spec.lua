@@ -76,7 +76,7 @@ describe("zul init", function()
         expect(ZUL.sandboxOptions.includeMods["beta"]).toBe(true)
         expect(ZUL._initLogged).toBe(true)
         expect(findLog("initialized with sandbox settings") ~= nil).toBe(true)
-        expect(findLog("Global Level: 20") ~= nil).toBe(true)
+        expect(findLog("Global Level: 20 (DEBUG)") ~= nil).toBe(true)
         expect(findLog("Filtering enabled for 2 mods") ~= nil).toBe(true)
     end)
 
@@ -119,14 +119,55 @@ describe("zul init", function()
         expect(count).toBe(1)
     end)
 
-    it("refreshes with force on the events after the first load", function()
+    it("a forced refresh with the same values logs nothing", function()
         SandboxVars.ZUL = { GlobalLogLevel = 3 }
         Events.OnInitGlobalModData._fire()
         table.wipe(_pz_logs)
 
         Events.OnGameStart._fire()
 
-        expect(findLog("refreshed") ~= nil).toBe(true)
+        expect(#_pz_logs).toBe(0)
+    end)
+
+    it("a forced refresh with one changed value logs one line that names the value", function()
+        SandboxVars.ZUL = { GlobalLogLevel = 3 }
+        Events.OnInitGlobalModData._fire()
+        table.wipe(_pz_logs)
+        SandboxVars.ZUL.GlobalLogLevel = 4
+
+        Events.OnGameStart._fire()
+
+        expect(#_pz_logs).toBe(1)
+        expect(
+            _pz_logs[1].message:find(
+                "ZUL sandbox settings refreshed: GlobalLogLevel=4 PrintHookMode=2 IncludeMods= ExcludeMods=",
+                1,
+                true
+            )
+        ).toBeTruthy()
+    end)
+
+    it("a change in the exclude list alone triggers the line", function()
+        SandboxVars.ZUL = { GlobalLogLevel = 3 }
+        Events.OnInitGlobalModData._fire()
+        table.wipe(_pz_logs)
+        SandboxVars.ZUL.ExcludeMods = "ZUL_Shared, zul_test"
+
+        Events.OnGameStart._fire()
+
+        expect(#_pz_logs).toBe(1)
+        expect(_pz_logs[1].message:find("ExcludeMods=zul_shared,zul_test", 1, true)).toBeTruthy()
+    end)
+
+    it("a refresh that only changes the case of a name logs nothing", function()
+        SandboxVars.ZUL = { GlobalLogLevel = 3, ExcludeMods = "ZUL_Shared" }
+        Events.OnInitGlobalModData._fire()
+        table.wipe(_pz_logs)
+        SandboxVars.ZUL.ExcludeMods = "zul_shared"
+
+        Events.OnGameStart._fire()
+
+        expect(#_pz_logs).toBe(0)
     end)
 
     it("prints pass through until the first read, also when SandboxVars holds a mode", function()

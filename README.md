@@ -349,10 +349,11 @@ On a dedicated server, ZUL loads the settings at `OnGameBoot`. On a client and i
 ZUL refreshes the settings at `OnInitGlobalModData`, `OnGameStart`, and `OnServerStarted`.
 
 - When the server sends other values than the ones ZUL has, ZUL updates its configuration.
+- You will see `ZUL sandbox settings refreshed: …` in the TRACE logs when this occurs.
 
 ### Effect on Early Logging
 
-Mods that log before the first read, on a client and in single-player, use the framework's default level (`INFO`). After it, all logs respect the sandbox configuration.
+Mods that log before the first read use the framework's default level (`INFO`). After it, all logs respect the sandbox configuration.
 
 ## Support
 
