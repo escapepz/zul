@@ -624,7 +624,7 @@ local CORE = {
 }
 
 --- Ends the suite: the RAW line, the core checks, the summary and the verdict.
---- Runs once, whichever of the two finish events fires first.
+--- Runs once: the first call ends the suite.
 function check.finish()
     if finished then
         return
