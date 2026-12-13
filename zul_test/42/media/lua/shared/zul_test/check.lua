@@ -4,8 +4,10 @@
 -- The registry, the core checks and the verdict of the zul_test suite. The
 -- scenario files put their functions in the buckets of four events through this
 -- module, and the module alone registers the handlers of those events: the
--- first two events run their bucket, the last two run their bucket and then
--- finish the suite, so every scenario has run before the verdict.
+-- first two events run their bucket; OnGameStart runs its bucket and finishes
+-- the suite; OnServerStarted does the same, except on a co-op host, which is a
+-- server and a client and ends at OnGameStart. So every scenario has run
+-- before the verdict on every side.
 --
 -- The engine runs this file at load like every file under shared/, and a later
 -- require("zul_test/check") returns the table of that run. So the file does
@@ -163,9 +165,10 @@ local function appliesTo(raw, name)
     return not raw.excludes[name] and (raw.includeCount == 0 or raw.includes[name] == true)
 end
 
---- A name the rules give the global level: the first name of the include list
---- when there is one, else a probe name. Nil when the list holds no such name.
---- The framework itself is never managed, so "zul" is not a candidate.
+--- A name the rules give the global level: of the include list, the alphabetically
+--- first name that is neither excluded nor "zul"; a probe name when the list is
+--- empty. Nil when the list holds no such name. The framework itself is never
+--- managed, so "zul" is not a candidate.
 --- @return string?
 local function managedName(raw)
     local names, count = {}, 0
@@ -391,7 +394,8 @@ local function coreC09()
     add(UNLISTED[2])
     for i = 1, count do
         local name = names[i]
-        local applies = appliesTo(raw, name)
+        -- The framework itself is never managed, whatever the lists say.
+        local applies = name ~= "zul" and appliesTo(raw, name)
         local expected = applies and globalLevel or 30
         local spellings = { name, string.upper(name) }
         for j = 1, 2 do
@@ -561,6 +565,9 @@ local function coreC14()
     local reloaded, reloadErr = pcall(function()
         ZUL.loadSandboxOptions(true)
     end)
+    -- The loader never removes a name from a list: the probe stays excluded for the
+    -- session unless it is taken out here.
+    ZUL.sandboxOptions.excludeMods.zul_testexcluded = nil
     local expected = SIDE_TAGS[side()] .. " [INFO] gate probe"
     local notes = ok and "" or (" error=" .. tostring(err))
     if not reloaded then
@@ -654,7 +661,11 @@ Events.OnGameStart.Add(function()
 end)
 Events.OnServerStarted.Add(function()
     runBucket("OnServerStarted")
-    check.finish()
+    -- A co-op host is a server and a client: OnGameStart still runs the bucket of the client
+    -- there, so on a host the suite ends at OnGameStart.
+    if not isClient() then
+        check.finish()
+    end
 end)
 
 return check

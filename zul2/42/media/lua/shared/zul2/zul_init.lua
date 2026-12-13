@@ -32,8 +32,10 @@ local ModeIndexes = {
 local lastSnapshot
 
 --- The names of a mod list (includeMods or excludeMods) sorted and joined by commas: the
---- same names give the same string whatever the order of the table. Never raises: what is
---- not a table gives an empty string.
+--- same names give the same string whatever the order of the table. The keys are strings
+--- by construction (loadSandboxOptions stores them lower-cased); tostring turns anything
+--- else into a string as well, so the sort cannot raise. Never raises: what is not a table
+--- gives an empty string.
 --- @param mods table<string, boolean>?
 --- @return string
 local function joinedNames(mods)
@@ -132,8 +134,9 @@ local function initializeZUL(force)
 end
 
 Events.OnGameBoot.Add(function()
-    -- A dedicated server has the sandbox of the session before this event. A client and
-    -- single-player get it later, so there the first read is OnInitGlobalModData.
+    -- A server has the sandbox of the session before this event: a dedicated one, or the
+    -- server half of a co-op host. A client and single-player get it later, so there the
+    -- first read is OnInitGlobalModData.
     if isServer() then
         initializeZUL()
     end

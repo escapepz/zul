@@ -6,6 +6,9 @@
 local ROOT = debug.getinfo(1, "S").source:sub(2):gsub("\\", "/"):match("^(.*)/TESTS/specs/")
 local CHECK = ROOT .. "/zul_test/42/media/lua/shared/zul_test/check.lua"
 local SIDE = isServer() and "server" or (isClient() and "client" or "sp")
+-- The event that ends the suite on this side: OnServerStarted on a server, where
+-- OnGameStart never fires; OnGameStart everywhere else.
+local FINISH_EVENT = isServer() and "OnServerStarted" or "OnGameStart"
 
 local ZUL
 
@@ -28,8 +31,8 @@ local function consoleLine(fragment)
     return nil
 end
 
-local function threePassingScenarios(check)
-    check.addScenario("OnGameStart", function()
+local function threePassingScenarios(check, event)
+    check.addScenario(event or "OnGameStart", function()
         check.that("S1", true, "one")
         check.that("S2", true, "two")
         check.that("S3", true, "three")
@@ -88,9 +91,9 @@ describe("zul_test check", function()
 
     it("ends with PASS when the core checks and three scenario checks pass", function()
         local check = loadCheck()
-        threePassingScenarios(check)
+        threePassingScenarios(check, FINISH_EVENT)
 
-        Events.OnGameStart._fire()
+        Events[FINISH_EVENT]._fire()
 
         expect(consoleLine("[ZUL_TEST] SUMMARY side=" .. SIDE .. " passed=18 failed=0")).toBeTruthy()
         expect(consoleLine("[ZUL_TEST] VERDICT PASS")).toBeTruthy()
@@ -130,13 +133,14 @@ describe("zul_test check", function()
 
     it("counts a core check that throws as a failed check and still prints the verdict", function()
         local check = loadCheck()
-        ZUL.isLoggingEnabled = function()
+        ZUL.serialize = function()
             error("core exploded", 0)
         end
 
         Events.OnGameStart._fire()
 
-        expect(consoleLine("[ZUL_TEST] FAIL C11 core exploded")).toBeTruthy()
+        expect(consoleLine("[ZUL_TEST] FAIL C06 core exploded")).toBeTruthy()
+        expect(consoleLine("[ZUL_TEST] SUMMARY side=" .. SIDE .. " passed=14 failed=1")).toBeTruthy()
         expect(consoleLine("[ZUL_TEST] VERDICT FAIL")).toBeTruthy()
     end)
 
@@ -156,9 +160,9 @@ describe("zul_test check", function()
     it("ends with FAIL when the sandbox was never loaded", function()
         _G.SandboxVars = {}
         local check = loadCheck(false)
-        threePassingScenarios(check)
+        threePassingScenarios(check, FINISH_EVENT)
 
-        Events.OnGameStart._fire()
+        Events[FINISH_EVENT]._fire()
 
         expect(
             consoleLine(

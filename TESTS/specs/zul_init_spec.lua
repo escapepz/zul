@@ -137,26 +137,26 @@ describe("zul init", function()
 
         Events.OnGameStart._fire()
 
+        -- The whole refresh line, from its first word to its last character.
+        local line =
+            "ZUL sandbox settings refreshed: GlobalLogLevel=4 PrintHookMode=2 IncludeMods= ExcludeMods="
         expect(#_pz_logs).toBe(1)
-        expect(
-            _pz_logs[1].message:find(
-                "ZUL sandbox settings refreshed: GlobalLogLevel=4 PrintHookMode=2 IncludeMods= ExcludeMods=",
-                1,
-                true
-            )
-        ).toBeTruthy()
+        expect(_pz_logs[1].message:sub(-#line) == line).toBe(true)
     end)
 
     it("a change in the exclude list alone triggers the line", function()
         SandboxVars.ZUL = { GlobalLogLevel = 3 }
         Events.OnInitGlobalModData._fire()
         table.wipe(_pz_logs)
-        SandboxVars.ZUL.ExcludeMods = "ZUL_Shared, zul_test"
+        -- In the reverse of the order of the line, so the line shows the sort.
+        SandboxVars.ZUL.ExcludeMods = "zul_test, ZUL_Shared"
 
         Events.OnGameStart._fire()
 
+        local line =
+            "ZUL sandbox settings refreshed: GlobalLogLevel=3 PrintHookMode=2 IncludeMods= ExcludeMods=zul_shared,zul_test"
         expect(#_pz_logs).toBe(1)
-        expect(_pz_logs[1].message:find("ExcludeMods=zul_shared,zul_test", 1, true)).toBeTruthy()
+        expect(_pz_logs[1].message:sub(-#line) == line).toBe(true)
     end)
 
     it("a refresh that only changes the case of a name logs nothing", function()
