@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -6,10 +6,11 @@ import { fileURLToPath } from "node:url";
 import { parseArgs, loadConfig } from "../lib/config.mjs";
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const UNIT = path.join(REPO, ".tmp", "gate3", "unit");
 let gameCount = 0;
 
 function fakeGame(t) {
-    const dir = path.join(REPO, ".tmp", "gate3", "unit", `game-${process.pid}-${++gameCount}`);
+    const dir = path.join(UNIT, `game-${process.pid}-${++gameCount}`);
     for (const f of ["jre64/bin/java.exe", "projectzomboid.jar"]) {
         fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
         fs.writeFileSync(path.join(dir, f), "");
@@ -70,4 +71,13 @@ test("an unknown flag is a setup error", () => {
 
 test("a flag without a value is a setup error", () => {
     assert.throws(() => parseArgs(["--port"]), /missing value for flag: --port/);
+});
+
+// The folder of the scratch files goes when the last test file is done with it.
+after(() => {
+    try {
+        fs.rmdirSync(UNIT);
+    } catch {
+        // Another test file still has its scratch files in it, or it is gone already.
+    }
 });

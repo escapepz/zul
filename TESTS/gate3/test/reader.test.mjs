@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -47,4 +47,13 @@ test("starts over when the file was deleted and written again, longer", (t) => {
     assert.equal(reader.read(), "");
     fs.writeFileSync(file, "0123456789abcdefghijklmnopqrstuvwxyz");
     assert.equal(reader.read(), "0123456789abcdefghijklmnopqrstuvwxyz");
+});
+
+// The folder of the scratch files goes when the last test file is done with it.
+after(() => {
+    try {
+        fs.rmdirSync(TMP);
+    } catch {
+        // Another test file still has its scratch files in it, or it is gone already.
+    }
 });

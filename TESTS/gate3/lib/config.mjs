@@ -1,15 +1,21 @@
 // The configuration of the Gate 3 harness. Every value comes from the first source that
 // sets it: a flag, an environment variable, TESTS/gate3/local.config.json (local, ignored
 // by git), then the default. A value that stops the run is a SetupError: run.mjs prints
-// its message and exits with 2.
+// its message and exits with 2, after the lines of its details when it has any.
 
 import fs from "node:fs";
 import path from "node:path";
 
 export class SetupError extends Error {
-    constructor(message) {
+    /**
+     * @param {string} message the one line run.mjs prints: `GATE3 setup error: <message>`
+     * @param {string[]} details lines printed before that one: what a reader of stdout
+     *   alone needs to see, as the last lines of the console of a server that did not start
+     */
+    constructor(message, details = []) {
         super(message);
         this.name = "SetupError";
+        this.details = details;
     }
 }
 

@@ -2,6 +2,7 @@
 // what the flow of run.mjs needs of the process: what the server wrote, a way to send it a
 // line, the promise of its end, and the way to end it. The harness writes only inside the
 // cache dir and the artifact folder of the run, and it ends only the process it started.
+// It never leaves that process behind: an interrupted or ending harness kills it first.
 
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -23,8 +24,15 @@ const JAVA_AFTER = [
 // taskkill is in System32, whether or not PATH says so.
 const TASKKILL = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
 
-// The three signals that the server did not start (spec 7.5), each with its message. They
-// sit behind the header of the engine, so they are looked for anywhere in the text.
+// The exit code of a process that was interrupted: 128 + SIGINT.
+const INTERRUPTED_EXIT_CODE = 130;
+
+// Three of the four signals that the server did not start (spec 7.5), each with its
+// message. They sit behind the header of the engine, so they are looked for anywhere in the
+// text. The third is anchored on the logger that threw: a clean start has a dozen lines
+// that end in `Exception thrown` too, from other loggers, over a stack trace that names
+// GameServer.main. The fourth signal, a process that ends before any line of ZUL or of the
+// test mod, is in run.mjs: it needs the state of the process.
 const SETUP_SIGNALS = [
     ["unknown option", "the server rejected an option (see server-console.txt)"],
     ["Enter new administrator password", "the server asks for an administrator password"],
@@ -58,8 +66,13 @@ export function serverArgs(cfg, password) {
     ];
 }
 
-/** The message of the first of the three signals that the console text holds, or null. */
-function setupErrorOf(text) {
+/**
+ * The message of the first of the three console signals that the console text holds, in
+ * the order of the brief, or null when it holds none.
+ * @param {string} text what the server wrote so far
+ * @returns {string | null}
+ */
+export function setupErrorOf(text) {
     for (const [signal, message] of SETUP_SIGNALS) {
         if (text.includes(signal)) return message;
     }
@@ -153,7 +166,8 @@ export function createConsoleReader(consoleFile, logsDir) {
  * @property {() => string | null} verdict the word of the last VERDICT line: PASS, FAIL, SKIP
  * @property {(line: string) => void} send a line to the standard input of the server
  * @property {Promise<{ code: number | null, seconds: number }>} exit the end of the process
- * @property {(reason: string) => void} kill taskkill /PID <pid> /T /F, for the pid it started
+ * @property {(reason: string) => boolean} kill taskkill /PID <pid> /T /F, for the pid it
+ *   started. True when the kill was issued; false when the process was seen to end
  */
 
 /**
@@ -161,9 +175,15 @@ export function createConsoleReader(consoleFile, logsDir) {
  * @param {object} cfg the configuration of the run, with one field more than loadConfig
  *   gives: artifactRoot, the folder of this run under .tmp/gate3. The standard output and
  *   error of the process go to <artifactRoot>/<scenario.id>/java-output.log.
+ * @param {object} host the process the harness runs in. The runner listens on it for
+ *   SIGINT, SIGTERM and exit, and ends it with 130 once the kill of an interrupt is done.
+ *   A test passes an object of its own, and simulates an interrupt without ending the
+ *   test runner.
+ * @param {(file: string, args: string[], options: object) => object} launch how the server
+ *   is started: spawn, unless a test puts a process of its own in the place of the server
  * @returns {{ start(scenario: object): Run }}
  */
-export function createServerRunner(cfg) {
+export function createServerRunner(cfg, host = process, launch = spawn) {
     const javaExe = path.join(cfg.pzHome, "jre64", "bin", "java.exe");
     // Where the engine writes without -gui and without -coop (spec 7.1): the two paths that
     // provision hands back.
@@ -190,7 +210,7 @@ export function createServerRunner(cfg) {
             ];
             let child;
             try {
-                child = spawn(javaExe, args, {
+                child = launch(javaExe, args, {
                     cwd: cfg.pzHome,
                     stdio: ["pipe", "pipe", "pipe"],
                     windowsHide: true,
@@ -237,9 +257,11 @@ export function createServerRunner(cfg) {
                 note(`[gate3] exit ${code}`);
             });
             const exit = new Promise((resolve) => {
-                // close is the event that always comes: after exit, and after error too.
+                // close is the event that always comes: after exit, and after error too. It
+                // is the end of the run: nothing listens for the host any more.
                 child.once("close", (code) => {
                     exited = true;
+                    stopListening();
                     output.end();
                     const seconds = Math.round((performance.now() - startedAt) / 1000);
                     resolve({ code: spawnError === null ? code : null, seconds });
@@ -253,6 +275,69 @@ export function createServerRunner(cfg) {
                 note(`[gate3] command: ${[javaExe, ...shown].join(" ")}`);
                 note(`[gate3] pid ${child.pid}`);
             }
+
+            // The process is there and was not seen to end: its exit event, the error of a
+            // start that failed, or the closing of its streams said so.
+            const isAlive = () => !exited && child.pid !== undefined;
+
+            // Ends the process tree. Says whether the kill was issued: a process that was
+            // seen to end is left alone, its pid may be another's by now. taskkill runs and
+            // returns before anything else happens, which is what the listeners below need.
+            const kill = (reason) => {
+                if (!isAlive()) return false;
+                note(`[gate3] kill: ${reason}`);
+                const result = spawnSync(TASKKILL, ["/PID", String(child.pid), "/T", "/F"], {
+                    windowsHide: true,
+                    encoding: "utf8",
+                });
+                const failure =
+                    result.error?.message ??
+                    (result.status === 0 ? null : `exit ${result.status}`);
+                if (failure !== null) {
+                    console.error(
+                        `GATE3: taskkill /PID ${child.pid} /T /F failed (${failure}); ` +
+                            "the server may still be alive",
+                    );
+                }
+                return true;
+            };
+
+            // No server left behind. The server has no console of its own, so Ctrl+C does
+            // not reach it; and when the harness ends on an error of its own, no finally
+            // runs. So the server is killed where the host says so: on a signal that
+            // interrupts the harness, and on the exit of the host, which is also how an
+            // uncaught exception ends it (no listener for that one: it changes what Node
+            // does with the error). Everything here is synchronous, as an exit listener
+            // has to be.
+            const onInterrupt = (signal) => {
+                const killed = kill(`the harness was interrupted by ${signal}`);
+                console.error(
+                    killed
+                        ? `GATE3: ${signal}: killed the server of ${scenario.id} (pid ${child.pid})`
+                        : `GATE3: ${signal}: no server was running`,
+                );
+                // The kill is done: nothing is left for the exit of the host to do.
+                stopListening();
+                host.exit(INTERRUPTED_EXIT_CODE);
+            };
+            const onSigint = () => onInterrupt("SIGINT");
+            const onSigterm = () => onInterrupt("SIGTERM");
+            const onHostExit = () => {
+                if (kill("the harness exited")) {
+                    console.error(
+                        `GATE3: the harness exited: killed the server of ${scenario.id} ` +
+                            `(pid ${child.pid})`,
+                    );
+                }
+            };
+            const stopListening = () => {
+                host.removeListener("SIGINT", onSigint);
+                host.removeListener("SIGTERM", onSigterm);
+                host.removeListener("exit", onHostExit);
+            };
+            host.on("SIGINT", onSigint);
+            host.on("SIGTERM", onSigterm);
+            host.on("exit", onHostExit);
 
             const reader = createConsoleReader(consoleFile, logsDir);
             return {
@@ -271,24 +356,7 @@ export function createServerRunner(cfg) {
                     child.stdin.write(`${line}\n`);
                 },
                 exit,
-                kill(reason) {
-                    // A process that ended is left alone: its pid may be another's by now.
-                    if (exited || child.pid === undefined) return;
-                    note(`[gate3] kill: ${reason}`);
-                    const result = spawnSync(TASKKILL, ["/PID", String(child.pid), "/T", "/F"], {
-                        windowsHide: true,
-                        encoding: "utf8",
-                    });
-                    const failure =
-                        result.error?.message ??
-                        (result.status === 0 ? null : `exit ${result.status}`);
-                    if (failure !== null) {
-                        console.error(
-                            `GATE3: taskkill /PID ${child.pid} /T /F failed (${failure}); ` +
-                                "the server may still be alive",
-                        );
-                    }
-                },
+                kill,
             };
         },
     };

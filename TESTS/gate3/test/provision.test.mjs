@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -108,4 +108,13 @@ test("ensureOwnedCacheDir marks a new folder and refuses one that is not ours", 
     write(path.join(foreign, "keep.txt"), "x");
     assert.throws(() => ensureOwnedCacheDir(foreign), /is not empty and has no marker/);
     assert.ok(fs.existsSync(path.join(foreign, "keep.txt")));
+});
+
+// The folder of the scratch files goes when the last test file is done with it.
+after(() => {
+    try {
+        fs.rmdirSync(TMP);
+    } catch {
+        // Another test file still has its scratch files in it, or it is gone already.
+    }
 });
