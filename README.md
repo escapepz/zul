@@ -351,7 +351,7 @@ ZUL refreshes the settings at `OnInitGlobalModData`, `OnGameStart`, and `OnServe
 - When the server sends other values than the ones ZUL has, ZUL updates its configuration.
 - You will see `ZUL sandbox settings refreshed: …` in the TRACE logs when this occurs.
 
-ZUL reads the settings at the start of a session and at the three events above, and does not follow a change of the sandbox options made while the game runs: restart the session to apply it. `ZUL.loadSandboxOptions(true)` reads the level and the print hook mode again; it never removes a name from the two mod lists.
+ZUL reads the settings at the start of a session and at the three events above, and does not follow a change of the sandbox options made while the game runs: restart the game to apply it. `ZUL.loadSandboxOptions(true)` reads the level and the print hook mode again; it never removes a name from the two mod lists.
 
 ### Effect on Early Logging
 
