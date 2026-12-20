@@ -36,8 +36,8 @@ other:trace("OtherMod: This should NOT appear (Still INFO)")
 
 ### Expected Result
 
-- The console shows `[TRACE] TargetMod: This SHOULD appear`.
-- The console does **not** show the `OtherMod` trace message.
+- Check `Zomboid/Logs/<session>_TargetMod.txt` for: `[TRACE] TargetMod: This SHOULD appear`, after the tag of the side (`[SINGLE_PLAYER]` in single-player). A logger line goes through `writeLog` and never through `print`, so the Print Hook Mode makes no difference: the line is in that file in every mode, and on the console in no mode.
+- No log file has the `OtherMod` trace message: `OtherMod` is not in the Include list, so ZUL drops the line before it writes anything.
 
 ---
 
@@ -65,8 +65,8 @@ noisy:trace("NoisyMod: This should NOT appear (Excluded)")
 
 ### Expected Result
 
-- The console shows `[TRACE] NormalMod: This SHOULD appear`.
-- The console does **not** show the `NoisyMod` trace message.
+- Check `Zomboid/Logs/<session>_NormalMod.txt` for: `[TRACE] NormalMod: This SHOULD appear`, after the tag of the side (`[SINGLE_PLAYER]` in single-player). As in Scenario 1, the line is in that file in every Print Hook Mode and on the console in no mode.
+- No log file has the `NoisyMod` trace message: `NoisyMod` is in the Exclude list, so ZUL drops the line before it writes anything.
 
 ---
 

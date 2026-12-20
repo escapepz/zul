@@ -20,7 +20,7 @@ persist, latch one-shot) at the root instead of patching each spot.
   (`ZUL_Prints_2`), the arm hook-stack in the init suite (notice latch), the
   redundant state resets.
 - The green suite keeps its meaning unchanged: 53 tests ×4 configurations (sp/client/server/
-  strict).
+  strict). 53 is the count of 2026-12-12; the current one is in `TESTS/TESTING.md`.
 
 ## Non-goals
 
