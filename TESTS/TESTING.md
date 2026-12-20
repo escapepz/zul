@@ -90,8 +90,8 @@ TESTS\run_gate2.cmd --ctx server        :: extra args forwarded straight to PzKa
   boot chain via **real dispatch** (from testkit 0.2.1: `OnGameBoot` and
   `OnInitWorld` leave the settings unloaded in SP, `OnInitGlobalModData` →
   `initializeZUL` + capture framework log via a global `writeLog` override),
-  print-hook smoke (every arg shape error-free,
-  does not degrade the vanilla console).
+  print-hook smoke (every arg shape error-free; in Unified mode under a closed gate
+  the hook builds no line, and the identity mismatch hands the print to the engine's console).
 - **Does not write a real log file**: specs do not fire `OnSave`/`OnTickEvenPaused`
   (the hook's buffer is not flushed; the flush path is already covered in Gate 1). Framework log
   in the dispatch spec goes through the global `writeLog` override — `ZUL.logImpl` reads
@@ -141,7 +141,7 @@ What Gate 3 needs, how it is configured and read, its scenarios and its exit cod
 | `specs/zul_core_spec.lua`    | `zul2/zul.lua`: version, resolveLevel, formatting, sink routing, serialize, child logger |
 | `specs/zul_sandbox_spec.lua` | `zul2/zul.lua`: loadSandboxOptions state machine, shouldApplySandboxSettings, effective level |
 | `specs/zul_init_spec.lua`    | `zul2/zul_init.lua`: boot chain via `Events.X._fire()` |
-| `specs/zul_print_hook_spec.lua` | `zul2/zul_print_hook.lua`: mode dispatch, buffering/flush/rotation, Mechanism B attribution, latch, conflict check |
+| `specs/zul_print_hook_spec.lua` | `zul2/zul_print_hook.lua`: mode dispatch, buffering/flush/rotation, level gate, flush interval, Mechanism B attribution, latch, conflict check, identity mismatch |
 | `specs/zul_test_check_spec.lua` | `zul_test/42/media/lua/shared/zul_test/check.lua`: registry, core checks, verdict (loaded by path) |
 | `specs_gate2/zul_gate2_load_spec.lua`        | Gate 2: mod auto-exec parity on the real Kahlua (`__PZ_MOD_INFO`, require identity, hook install) |
 | `specs_gate2/zul_gate2_boot_spec.lua`        | Gate 2: boot chain directly via the real API (sandbox mapping, unloaded guard) + real dispatch (OnGameBoot and OnInitWorld leave the settings unloaded in SP; OnInitGlobalModData loads) |
@@ -173,6 +173,8 @@ Globals stubbed in addition to the core/packs of the testkit:
 | `getModFileReader` | lookup `__zul_files.readers["<modID>|<path>"]` |
 | `LuaEventManager.AddEvent("OnTickEvenPaused"/"OnSave"/"OnInitWorld"/"OnServerStarted")` | 4 PZ events — **already available in the upstream testkit allowlist (0.1.1+, Gate 2 parity verified upstream)**; the suite keeps this call because `AddEvent` is the official mechanism for extending the allowlist in strict mode and is idempotent when the name already exists |
 
+Not stubbed but swapped: `getTimestampMs` is replaced by a frozen clock (`clockNow`, moved by the flush test) for every test of `zul_print_hook_spec.lua`, and the kit's clock is put back in `after_each`; the kit stub answers `os.time() * 1000`.
+
 ## Sequencing Constraints (print hook)
 
 Mod mode removes all the old per-process sequencing constraints (cache/latch/buffer
@@ -186,12 +188,16 @@ persisting between the suites are gone): `reset_per_test` is ON by default when 
 - **`before_each` restores `print = __print_capture` BEFORE the re-require of
   the hook**: the hook captures `print` at require time, so restoring first ensures each
   test wraps exactly 1 time around capture (chain depth 1), no wrap accumulation.
+  It also installs the frozen clock before the re-require (`getTimestampMs = frozenClock`)
+  and `after_each` puts the kit's clock back: the hook captures `getTimestampMs` at require
+  time as well (`local getTimestampMs = getTimestampMs`, at the top of `zul_print_hook.lua`).
 
 ## Findings
 
 - **zul2 `identityWarned`: FIXED** — `local identityWarned = false` has been declared
   at file scope (`zul_print_hook.lua`); the identity-mismatch path is now
-  strict-safe (no dedicated test yet — add when needed).
+  strict-safe and tested: Gate 1 `zul_print_hook_spec.lua` (routes every print to the
+  console with one warning) and the Gate 2 print-hook spec.
 - **Testkit `mock()` no-arg: FIXED upstream (0.1.1)** — `__index` dead-code
   has been dropped, reading an unknown key returns nil like pure Lua. The suite keeps the `mock(fn)` pattern
   (always passing impl) — valid with the new mock, no need to remove.
@@ -208,14 +214,13 @@ persisting between the suites are gone): `reset_per_test` is ON by default when 
 ## Known Gaps
 
 - `MAX_ROTATIONS=10` cap: not tested yet (needs 10 rounds of 8MB).
-- Flush throttle 2s (`flusher` on `OnTickEvenPaused`): not tested yet — specs
-  flush via `OnSave._fire()` (not throttled).
+- Flush throttle 2s (`flusher` on `OnTickEvenPaused`): tested by `zul_print_hook_spec.lua`
+  (writes a buffer at most once per flush interval) under a frozen clock; the other tests flush
+  via `OnSave._fire()`.
 - Latch via the `pcall` error path (`fail_get`): cannot be tested independently because of latch
   permanence; the resilience of `pcall(attributeWalk)` is still run implicitly in
   every permod test.
-- Identity mismatch path (`ZUL._VERSION ~= "2.0.0"`): `identityWarned` has been fixed
-  (local declaration) so the path is now strict-safe — no dedicated test yet, add
-  when needed.
+- Identity mismatch path (`ZUL._VERSION ~= "2.0.0"`): tested in Gate 1 and Gate 2 (see Findings).
 
 ## Extending
 
@@ -224,6 +229,7 @@ persisting between the suites are gone): `reset_per_test` is ON by default when 
 3. State reset in `before_each`/`after_each`: mod mode + `reset_per_test`
    have wiped the require cache + Events → module state fresh per test; still need to manually reset
    the globals that persist across tests in `before_each` — `_G.SandboxVars`,
-   `_pz_logs`, `__console`.
+   `_pz_logs`, `__console` — and, in `zul_print_hook_spec.lua`, swap `getTimestampMs` for the
+   frozen clock and restore it in `after_each`.
 4. Generic stubs usable for other mods → propose contributing them to the testkit repo,
    do not keep them in `TESTS/`.

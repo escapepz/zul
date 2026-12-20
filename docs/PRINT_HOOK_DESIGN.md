@@ -94,7 +94,9 @@ mandatory (architecture, not an option).
   `ZUL._vanillaPrint` (hot-reload does not double-wrap).
 - `print = hookedPrint` assigned directly to the global (NOT via `_G`).
 - `_log(usePrint=true)` in `zul.lua` switches to `vanillaPrint` so that `ZUL.log` keeps the console meaning; the level gate still applies: `ZUL.log` logs at INFO, so for a mod ZUL manages it prints nothing while the Global Log Level is WARN or above.
-- Hook body wrapped in `pcall`; an error → passthrough `vanillaPrint` (no throwing into the caller).
+- Not the hook body but the steps of it that can throw are wrapped in `pcall`: the format (an error →
+  passthrough `vanillaPrint(...)` of the raw arguments), the attribution walk (an error → `attributionBroken`,
+  unified) and `writeLog` (§6.3).
 - The hook NEVER calls `print`; every write goes through the buffer → `writeLog`.
 
 ### 6.3 Hot path (shared by Unified & PerMod)
@@ -134,7 +136,8 @@ mandatory (architecture, not an option).
   details are left to the builder to finalize while keeping the semantics unchanged: an excluded mod is never gate
   dropped, every print that does not pass the gate incurs no attribution cost.**
 - Walk: `coro = getCurrentCoroutine()` → `top = getCallframeTop(coro)` → iterate over
-  `getCoroutineCallframeStack(coro, i)` from `top-1` descending, **cap 5 frames**: skip
+  `getCoroutineCallframeStack(coro, i)` from `top-1` descending, **cap 12 examined frames**
+  (`ATTRIBUTION_MAX_FRAMES`; it was 5 until verification run 5, 2026-11-12): skip
   Java frames (`getFilenameOfCallframe` = nil, F2) + skip the hook's chunkname frame → the first basename.
 - **Self-validate (F4):** the walk must meet ≥1 frame with chunkname `"zul_print_hook.lua"`; if not →
   `attributionBroken` flag (not retried within the session) → unified.
@@ -218,5 +221,8 @@ A fresh builder (general-purpose subagent) reads the doc + AGENTS.md + zul.lua/z
   gate-dropped" and "a print blocked by the gate incurs no attribution cost" exclude each other —
   passthrough needs modID, which only attribution can provide; the plan chooses the order
   attribute → passthrough → gate, keeping the first constraint unchanged. Consequence: PerMod mode when the lever
-  is raised, a print blocked by the gate still pays the walk cost (cheap: cap 5 frames, cache basename) —
-  no buffer, no writeLog.
+  is raised, a print blocked by the gate still pays the walk cost (cheap: cap 12 examined frames, cache
+  basename) — no buffer, no writeLog.
+- **Round P (2026-12-20):** in Unified mode the gate runs before the line is built (the early
+  return after the off check in `hookedPrint`); a print under a closed gate costs no `tostring` and
+  makes no string. Per Mod with attribution keeps the order above.

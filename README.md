@@ -161,7 +161,7 @@ Notes:
 - Mods that cache `local print = print` before ZUL loads bypass the hook (load order dependent).
 - Java-side `DebugLog`/logging cannot be intercepted — only Lua `print()` calls are captured.
 - Quitting to desktop from the main menu (or an MP client quitting without saving) may lose the last ≤100 buffered lines.
-- Log files are session-scoped; when a file exceeds 10 MB it is recreated and its old content is lost.
+- Files are session-scoped, and two kinds of file follow two rules. A print sink (`<session>_ZUL_Prints.txt`, `<session>_<modID>_prints.txt`) is rotated by the hook at about 8 MB into at most ten files (`_2` to `_10`); past the tenth, the last file is kept and the engine recreates it. A structured log file (`<session>_<modID>.txt`, the lines of `ZUL.info` and the other level methods) is not rotated by ZUL: the engine recreates it above 10 MB and its old content is lost.
 - In Per Mod mode, mods that share a script basename (e.g. two mods with the same `main.lua`) cannot be told apart, and their prints fall back to the unified file.
 
 ## Advanced Usage
