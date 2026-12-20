@@ -97,7 +97,9 @@ mandatory (architecture, not an option).
 - Not the hook body but the steps of it that can throw are wrapped in `pcall`: the format (an error →
   passthrough `vanillaPrint(...)` of the raw arguments), the attribution walk (an error → `attributionBroken`,
   unified) and `writeLog` (§6.3).
-- The hook NEVER calls `print`; every write goes through the buffer → `writeLog`.
+- The hook NEVER calls `print`. A line that passes the gate goes into the buffer → `writeLog`. A
+  passthrough goes to the console through `vanillaPrint` instead: mode off, an identity mismatch, a
+  format error, a mod ZUL does not manage in Per Mod mode, and a chunk whose `writeLog` fails.
 
 ### 6.3 Hot path (shared by Unified & PerMod)
 
@@ -119,10 +121,15 @@ mandatory (architecture, not an option).
   (`INFO >= (globalLogLevel or defaultLevel)`), **does not go through `shouldApplySandboxSettings`**
   — otherwise, a server with an include list will make the lever `GlobalLogLevel ≥ WARN → drop` die silently
   (because the pseudo-name "ZUL.Prints" is not in the include list). The include/exclude list only decides
-  **capture vs passthrough** (via modID in §6.4), does not decide the level gate. The gate runs
-  **before attribution** in PerMod (early drop = the cheapest).
+  **capture vs passthrough** (via modID in §6.4), does not decide the level gate. In PerMod the gate
+  ends the print **before attribution**, the cheapest drop, only when the attribution is not usable:
+  before the probe, after a leg of it failed, once `attributionBroken` is latched. With a usable
+  attribution the line is built and the print is attributed first, so that a mod ZUL does not manage
+  still gets its line on the console; the gate decides for the rest (§9, Round P).
 - Accepted format quirk (F5): only the first line of the record has a timestamp, there is ` .` at the end of the chunk,
-  file session-scoped by StartupTimeStamp, cap 10MB recreate loses the old one.
+  file session-scoped by StartupTimeStamp, cap 10MB recreate loses the old one. The hook rotates a sink below that
+  cap: at 8 MB (`ROTATE_BYTES`, `zul_print_hook.lua`) the sink takes its next name, `base_2` up to `base_10`
+  (`MAX_ROTATIONS`); past the tenth the last file is kept.
 
 ### 6.4 Attribution Mechanism B (PerMod mode)
 
@@ -134,7 +141,11 @@ mandatory (architecture, not an option).
   mod → passthrough; because modID is only known after attribution, the actual execution: global gate
   first → attribution → if excluded → passthrough again via vanillaPrint. **These order
   details are left to the builder to finalize while keeping the semantics unchanged: an excluded mod is never gate
-  dropped, every print that does not pass the gate incurs no attribution cost.**
+  dropped, and a print that does not pass the gate incurs no attribution cost. As built, the second rule
+  holds in Unified mode and in Per Mod mode without a usable attribution: there the print ends before a
+  line is built. In Per Mod mode with a usable attribution the line is built and the walk is paid before
+  the gate, by design: a mod ZUL does not manage gets its line on the console, and the gate decides for
+  the rest (§9, Round P).**
 - Walk: `coro = getCurrentCoroutine()` → `top = getCallframeTop(coro)` → iterate over
   `getCoroutineCallframeStack(coro, i)` from `top-1` descending, **cap 12 examined frames**
   (`ATTRIBUTION_MAX_FRAMES`; it was 5 until verification run 5, 2026-11-12): skip

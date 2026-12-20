@@ -262,7 +262,7 @@ If you were using the previous `SharedLogger` module:
 
 - `ZUL.new(modName)` - Create a child logger for a mod
 - `ZUL.setLevel(modName, level)` - Set log level for a mod (the name ignores case, as in the Include/Exclude lists)
-- `ZUL.getEffectiveLevel(modName)` - Get current log level for a mod
+- `ZUL.getEffectiveLevel(modName)` - Get current log level for a mod (the name ignores case, as in `ZUL.setLevel`)
 - `ZUL.isLoggingEnabled(modName, level)` - Check if logging is enabled for a mod
 - `ZUL.shouldApplySandboxSettings(modName)` - Check if sandbox logic applies to a mod
 - `ZUL.resolveLevel(level)` - Convert level name to numeric value

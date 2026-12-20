@@ -83,9 +83,10 @@ TESTS\run_gate2.cmd --ctx server        :: extra args forwarded straight to PzKa
 - Runner: `--mod <repo>/zul2` auto-execs the mod following engine load order before
   specs run; specs are explicitly passed as `TESTS/specs_gate2` (absolute
   path, JVM CWD = `%PZ_HOME%`).
-- Currently covers 12 tests: `__PZ_MOD_INFO` (B42 dual layout, valid ctx, empty deps,
-  load_files has all 4 files), identity `require("zul")` == `require("zul2/zul")`,
-  print hook installed exactly once, boot chain directly via
+- Currently covers 12 tests, 4 in `zul_gate2_load_spec.lua`, 5 in `zul_gate2_boot_spec.lua` and 3 in
+  `zul_gate2_print_hook_spec.lua`: `__PZ_MOD_INFO` (B42 dual layout, valid ctx, empty deps,
+  `load_files` has `zul.lua`, `zul_init.lua` and `zul_print_hook.lua`), identity
+  `require("zul")` == `require("zul2/zul")`, print hook installed exactly once, boot chain directly via
   `ZUL.loadSandboxOptions` (mapping `PrintHookMode` 1/2/3, guard unloaded),
   boot chain via **real dispatch** (from testkit 0.2.1: `OnGameBoot` and
   `OnInitWorld` leave the settings unloaded in SP, `OnInitGlobalModData` →
@@ -191,6 +192,9 @@ persisting between the suites are gone): `reset_per_test` is ON by default when 
   It also installs the frozen clock before the re-require (`getTimestampMs = frozenClock`)
   and `after_each` puts the kit's clock back: the hook captures `getTimestampMs` at require
   time as well (`local getTimestampMs = getTimestampMs`, at the top of `zul_print_hook.lua`).
+- **One test fires the flusher**: `writes a buffer at most once per flush interval` moves the
+  frozen clock across the two seconds of `FLUSH_INTERVAL_MS` and fires `OnTickEvenPaused`; every
+  other test flushes through `OnSave._fire()`.
 
 ## Findings
 
@@ -214,13 +218,13 @@ persisting between the suites are gone): `reset_per_test` is ON by default when 
 ## Known Gaps
 
 - `MAX_ROTATIONS=10` cap: not tested yet (needs 10 rounds of 8MB).
-- Flush throttle 2s (`flusher` on `OnTickEvenPaused`): tested by `zul_print_hook_spec.lua`
-  (writes a buffer at most once per flush interval) under a frozen clock; the other tests flush
-  via `OnSave._fire()`.
-- Latch via the `pcall` error path (`fail_get`): cannot be tested independently because of latch
-  permanence; the resilience of `pcall(attributeWalk)` is still run implicitly in
-  every permod test.
-- Identity mismatch path (`ZUL._VERSION ~= "2.0.0"`): tested in Gate 1 and Gate 2 (see Findings).
+- Latch via the `pcall` error path (`fail_get`): no test reaches it. The walk runs inside
+  `pcall(attributeWalk)` only when both legs of the probe are up and the latch is not taken
+  (`permod` in `hookedPrint`), so a test with a leg down never walks: the first three prints of
+  `does not format a print the gate drops when Per Mod cannot attribute`, and the one print of
+  `degrades permod prints to the unified sink after a failed probe`. The only test that sets
+  `fail_get` (`latches on a hook-less stack, warns once and routes unified`) sets it after its
+  first print took the latch, when the walk is no longer called.
 
 ## Extending
 

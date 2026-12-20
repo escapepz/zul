@@ -17,13 +17,13 @@ The benchmark script generates 5,000 log entries and calculates the **Lines Per 
 
 1. In the game, open the context menu of the world: ZUL Performance Tests, then Run quantitative benchmark (5,000 logs). From the Lua console: `ZUL_StartBenchmark()`.
 2. Check the console/log for the final results table.
-3. **Guideline**: `DEBUG` logging should typically handle ~1,000 lines/sec without major impact.
+3. **Guideline**: there is none yet. The benchmark times one synchronous loop of 5,000 `DEBUG` lines with `getTimestampMs()` (`my_benchmark.lua`, `BENCH_LINES`); no reference figure was measured with it.
 
 ### Running the Stress Test
 
 The stress test spams 200 `TRACE` logs every single game tick.
 
-1. Load the script in a single-player or local server environment.
+1. In a single-player or local server environment, start it in the game: open the context menu of the world, ZUL Performance Tests, then Start heavy stress test (200 TRACE/tick). From the Lua console: `ZUL_StartStress()`.
 2. Monitor your FPS. The drop should be linear and predictable.
 3. Use `ZUL_StopStress()` in the Lua console to stop the test.
 
