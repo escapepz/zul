@@ -118,6 +118,19 @@ TESTS\run_gate2.cmd --ctx server        :: extra args forwarded straight to PzKa
   boot → always false regardless of `--ctx`. Ctx can only be observed via
   `__PZ_MOD_INFO.ctx`; the assertion accepts a valid value (sp/client/server).
 
+## Gate 3 (headless dedicated server)
+
+Run the eleven scenarios of `TESTS/gate3/lib/scenarios.mjs` on the headless dedicated server
+of the game, once per scenario, with the built Workshop item (Windows only).
+
+```bat
+pnpm test:gate3                      :: every scenario; exit 0 = GATE3 VERDICT: PASS
+pnpm test:gate3:unit                 :: the unit tests of the harness; no game, no build
+```
+
+What Gate 3 needs, how it is configured and read, its scenarios and its exit codes are in
+[`TESTS/gate3/README.md`](gate3/README.md).
+
 ## Deliverables
 
 | File                     | Purpose                                            |
