@@ -32,6 +32,11 @@ const FAST = { VERDICT_TIMEOUT_MS: 300, SETTLE_MIN_MS: 10, SETTLE_MAX_MS: 60, EX
 // What a measured wait may run over: the timers of a machine that is busy.
 const SLACK = 300;
 
+// The timer of the fake server: the one the file loaded with. A test that replaces the global
+// setTimeout to see what the flow asks to wait (captureWaits) does not see the timers of the
+// fake with it.
+const setTimer = setTimeout;
+
 let count = 0;
 
 function write(file, text) {
@@ -91,6 +96,18 @@ function captureErrors(t) {
         lines.push(...args.map(String));
     });
     return lines;
+}
+
+// What the flow asks to wait while the test lasts: the delay of every timer the flow starts,
+// in milliseconds. setTimeout is replaced on the global object: the flow of run.mjs looks it
+// up there at every wait. The timers of the fake server are not among them (setTimer).
+function captureWaits(t) {
+    const delays = [];
+    t.mock.method(globalThis, "setTimeout", (callback, ms) => {
+        delays.push(ms);
+        return setTimer(callback, ms);
+    });
+    return delays;
 }
 
 // Lines as the engine prints them.
@@ -173,7 +190,6 @@ class FakeServer {
         this.sends = [];
         this.kills = [];
         this.written = [];
-        this.polls = 0;
         this.timers = new Set();
         this.ended = false;
         this.startedAt = performance.now();
@@ -182,10 +198,7 @@ class FakeServer {
             pid: 4242,
             text: () => this.read(),
             setupError: () => this.reader.setupError(),
-            verdict: () => {
-                this.polls++;
-                return this.reader.verdict();
-            },
+            verdict: () => this.reader.verdict(),
             send: (line) => this.send(line),
             exit: new Promise((resolve) => {
                 this.resolveExit = resolve;
@@ -231,7 +244,7 @@ class FakeServer {
     }
 
     at(ms, action) {
-        const timer = setTimeout(() => {
+        const timer = setTimer(() => {
             this.timers.delete(timer);
             action();
         }, ms);
@@ -806,17 +819,29 @@ test("the guard of the run folder comes before provision, and a run whose provis
 
 test("a partial timings object keeps the end of every wait: a missing, an undefined and a bad key are the constant", { timeout: 8000 }, async (t) => {
     const hang = { probe: plan({ verdict: null }) };
-    // POLL_MS is the constant here, 500, and not 5: two looks in the wait, not a dozen.
+    const timeoutMs = 60;
+    const asked = captureWaits(t);
+    // POLL_MS is the constant here, 500, and not 5. What says so is what the flow asks to
+    // wait: one wait, as long as the time that is left, and none longer than the constant.
+    // Not how many times the flow looked at the server: the timer of that wait fires a
+    // fraction of a millisecond before the clock says the time is up, and the flow looks once
+    // or twice more, by the speed of the machine.
     for (const timings of [
-        { VERDICT_TIMEOUT_MS: 60 },
-        { VERDICT_TIMEOUT_MS: 60, POLL_MS: undefined },
-        { VERDICT_TIMEOUT_MS: 60, POLL_MS: "fast" },
+        { VERDICT_TIMEOUT_MS: timeoutMs },
+        { VERDICT_TIMEOUT_MS: timeoutMs, POLL_MS: undefined },
+        { VERDICT_TIMEOUT_MS: timeoutMs, POLL_MS: "fast" },
     ]) {
         const what = JSON.stringify(timings);
+        asked.length = 0;
         const run = await flow(t, world(t), hang, [scenario("probe")], timings);
         assert.equal(run.code, 1, what);
         assert.equal(run.results[0].failures[0], "no verdict within 0.06 s", what);
-        assert.ok(run.runner.servers[0].polls <= 3, `${what}: ${run.runner.servers[0].polls} looks`);
+        // The last wait is the one for the exit after the kill: the constant here too.
+        assert.equal(asked.pop(), 60_000, `${what}: the wait for the exit after the kill`);
+        const shown = `${what}: the flow asked to wait ${asked.join(", ")}`;
+        // One wait longer than the poll of the other tests: the whole timeout, in one.
+        assert.equal(asked.filter((ms) => ms > FAST.POLL_MS).length, 1, shown);
+        assert.ok(asked.every((ms) => ms <= 500), shown);
     }
 });
 
