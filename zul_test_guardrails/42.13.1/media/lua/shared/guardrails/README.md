@@ -4,8 +4,8 @@ This directory demonstrates how to extend the ZUL framework with "guardrails" to
 
 ## Files
 
-- **[MyZULGuardrails.lua](./MyZULGuardrails.lua)**: The main extension script. It hooks into `ZUL.serialize` to apply safety checks.
-- **[GuardrailsTest.lua](./GuardrailsTest.lua)**: A standalone test script to verify that the guardrails are working correctly (filtering keys, truncating tables).
+- **[my_zul_guardrails.lua](./my_zul_guardrails.lua)**: The main extension script. It hooks into `ZUL.serialize` to apply safety checks.
+- **[guardrails_test.lua](./guardrails_test.lua)**: A standalone test script to verify that the guardrails are working correctly (filtering keys, truncating tables).
 
 ## Features
 
@@ -27,11 +27,7 @@ Provides `ZUL.traceHeavy(logger, action, payload)`, which ensures that heavy ser
 
 ## Usage
 
-To enable these guardrails in your mod, simply require the extension after ZUL has loaded:
-
-```lua
-local hasZUL, ZUL = pcall(require, "zul")
-if hasZUL then
-    require "examples/guardrails/MyZULGuardrails"
-end
-```
+Nothing requires the extension. With the mod `zul_test_guardrails` active, the engine loads
+`my_zul_guardrails.lua` with every other file of `media/lua/shared/`, and the file hooks
+`ZUL.serialize` in `OnGameBoot`. To use the guardrails in a mod of your own, copy
+`my_zul_guardrails.lua` into the `media/lua/shared/` folder of that mod.

@@ -1,4 +1,4 @@
--- zul_test/GuardrailsTest.lua
+-- media/lua/shared/guardrails/guardrails_test.lua
 -- Local test for guardrails hook logic
 
 local MODULE_NAME = "GuardrailsTest"
@@ -9,7 +9,6 @@ if not hasZUL or type(ZUL) ~= "table" or not ZUL.serialize then
     print("[" .. MODULE_NAME .. "] ZUL not found or invalid! Hooks not applied.")
     return
 end
-require("guardrails/MyZULGuardrails")
 
 local logger = ZUL.new(MODULE_NAME)
 
