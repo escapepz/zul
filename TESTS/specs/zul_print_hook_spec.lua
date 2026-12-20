@@ -217,6 +217,36 @@ describe("zul print hook", function()
             expect(_pz_logs[1].message).toBe("probed")
         end)
 
+        it("does not format a print the gate drops in unified mode, attribution usable", function()
+            local calls = 0
+            local function counted()
+                calls = calls + 1
+                return "probed"
+            end
+            local probe = setmetatable({}, { __tostring = counted })
+            armAttribution()
+            setSandbox("unified", 40)
+
+            print(probe)
+
+            expect(calls).toBe(0)
+            expect(#__console).toBe(0)
+        end)
+
+        it("captures an unmanaged mod in Unified mode, the attribution usable", function()
+            armAttribution()
+            ZUL.sandboxOptions.includeMods = { ["othermod"] = true }
+            setSandbox("unified", 30)
+
+            print("still captured")
+            Events.OnSave._fire()
+
+            expect(#__console).toBe(0)
+            expect(#_pz_logs).toBe(1)
+            expect(_pz_logs[1].category).toBe("ZUL_Prints")
+            expect(_pz_logs[1].message).toBe("still captured")
+        end)
+
         it("does not format a print the gate drops when Per Mod cannot attribute", function()
             local calls = 0
             local function counted()
