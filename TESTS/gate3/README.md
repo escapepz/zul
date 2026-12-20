@@ -290,7 +290,9 @@ A server that does not end on `quit` within 60 seconds is ended by the harness. 
 failure by default: the row shows `killed` in the column `exit`, or the code the server ended
 with when taskkill failed and it ended by itself after all, and `java-output.log` holds
 `[gate3] kill: no exit within 60 s after quit`. Under `--strict-exit` a server that was killed
-fails its scenario, with `server was killed`.
+fails its scenario, with `server was killed`. A server that ended by itself in the instant
+before the kill keeps its own code the same way: taskkill finds no process with its pid, and
+that is not a kill that failed.
 
 The code a server ends with after `quit` is its own when the harness did not kill it: a server
 that quits well ends with 0. By default any code is only shown, in the column `exit`. Under
@@ -324,6 +326,13 @@ GATE3: could not end the server of <scenario> (pid <n>); it may still be alive (
   nothing more can be done. The harness ends as it was going to, with 130 for an interrupt, and
   the server may be alive. Its pid is in the line; `java-output.log` names it too, from the
   start of the server.
+
+A server is killed once. taskkill returns before Node brings the exit of the process, and for
+that moment the harness still sees the process there: a kill asked for again in it is the same
+kill, it says `killed`, and taskkill is not run a second time. A server that ended by itself in
+the instant before the kill is not said either: taskkill finds no process with its pid (exit
+code 128), nothing was to end, and `java-output.log` alone keeps
+`[gate3] kill failed: exit 128`.
 
 ## Two rules
 

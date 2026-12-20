@@ -271,7 +271,8 @@ class FakeServer {
     }
 
     // Says what happened, as the real runner does: killed, when taskkill ended it; ended,
-    // when there was nothing to end; failed, when taskkill did not end it.
+    // when there was nothing to end; failed, when taskkill did not end it (and 128 is not
+    // that: it says there was no process).
     kill(reason) {
         let outcome = "killed";
         if (this.ended || this.plan.onKill === "gone") outcome = "ended";
@@ -280,7 +281,7 @@ class FakeServer {
         if (this.plan.onKill === "gone" && !this.ended) this.end(0);
         if (outcome === "killed") this.at(this.plan.killMs, () => this.end(1));
         if (this.plan.onKill === "failed") this.end(3);
-        return { outcome, failure: outcome === "failed" ? "exit 128" : null };
+        return { outcome, failure: outcome === "failed" ? "exit 1" : null };
     }
 }
 
@@ -1189,12 +1190,15 @@ test("no server left behind, and the kill on this platform: a harmless Node chil
     // 4. Through the flow: an interrupt while a scenario runs.
     const given = world(t);
     const host = fakeHost();
+    // The verdict time is long: a taskkill that the machine was slow about must not use it up.
+    // The flow goes on where the harness had ended, and with the time up it takes the way of a
+    // server that gave no verdict, and starts the second server. That way is the next test.
     const running = flow(
         t,
         given,
         {},
         [scenario("first"), scenario("second")],
-        FAST,
+        { ...FAST, VERDICT_TIMEOUT_MS: 10_000 },
         createServerRunner(given.cfg, host, idle),
     );
     // The first server is started by the time runAll hands back its promise.
@@ -1219,6 +1223,71 @@ test("no server left behind, and the kill on this platform: a harmless Node chil
     // Four servers and the harness: the flow started no second server.
     assert.equal(children.length, 5);
     assert.deepEqual(stderr, []);
+});
+
+// Keeps the thread for ms, as a taskkill that the machine was slow about. Nothing reaches the
+// runner meanwhile: the event loop does not turn.
+function hold(ms) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+test("an interrupt kills the server, and a flow that kills it again before its exit is heard of runs taskkill once, and prints one line", { timeout: 8000 }, async (t) => {
+    const given = world(t);
+    const host = fakeHost();
+    // Every child of the test is kept, so that a failed test leaves none behind.
+    const children = [];
+    t.after(() => {
+        for (const child of children) child.kill();
+    });
+    const idle = (_file, _args, options) => {
+        const child = spawn(process.execPath, IDLE_ARGS, options);
+        children.push(child);
+        return child;
+    };
+    // The taskkill of the test, on the child that has the pid. The first call ends the child,
+    // as taskkill does, then holds the thread for longer than the verdict time: the exit of
+    // the child cannot reach the runner before the flow looks again. A later call answers what
+    // taskkill says of a process that is gone.
+    const kills = [];
+    const endTree = (pid) => {
+        kills.push(pid);
+        if (kills.length > 1) return "exit 128";
+        children.find((child) => child.pid === pid).kill();
+        hold(150);
+        return null;
+    };
+    const verdictMs = 100;
+    const running = flow(
+        t,
+        given,
+        {},
+        [scenario("first")],
+        { ...FAST, VERDICT_TIMEOUT_MS: verdictMs, EXIT_TIMEOUT_MS: 1000 },
+        createServerRunner(given.cfg, host, idle, endTree),
+    );
+    // From the check phase of the event loop: after the kill, what runs first is the wait of
+    // the flow, a timer, and not the poll phase that would bring the exit of the child.
+    await new Promise((resolve) => setImmediate(resolve));
+    host.emit("SIGINT");
+    const run = await running;
+    const [server] = children;
+
+    // The interrupt killed the server and said so once. The verdict time was up when the flow
+    // looked again, so it ended the server once more: the kill of the interrupt stands. No
+    // taskkill ran on the process that was gone, and no line says it could not be ended.
+    assert.deepEqual(host.exitCodes, [130]);
+    assert.deepEqual(kills, [server.pid], "taskkill ran once");
+    assert.deepEqual(run.stderr.split("\n"), [
+        `GATE3: SIGINT: killed the server of first (pid ${server.pid})`,
+    ]);
+    // The row of the server says killed, as after the first kill, and not the code of a kill.
+    assert.equal(run.code, 1, run.stdout);
+    assert.deepEqual(run.results.map((result) => result.id), ["first"], run.stdout);
+    assert.deepEqual(
+        run.results[0].failures.slice(0, 1),
+        [`no verdict within ${verdictMs / 1000} s`],
+    );
+    assert.equal(run.results[0].exit, "killed", run.stdout);
 });
 
 // The folder of the scratch files goes when the last test file is done with it.

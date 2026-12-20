@@ -34,6 +34,10 @@ function taskkillTree(pid) {
     return result.error?.message ?? (result.status === 0 ? null : `exit ${result.status}`);
 }
 
+// What taskkill says when there is no process with the pid any more: its exit code, 128, as
+// taskkillTree gives it. The server ended by itself in the instant before the kill.
+const TASKKILL_NOT_FOUND = "exit 128";
+
 // The exit code of a process that was interrupted: 128 + SIGINT.
 const INTERRUPTED_EXIT_CODE = 130;
 
@@ -201,16 +205,17 @@ export function createConsoleReader(consoleFile, logsDir, port) {
  * @property {(line: string) => void} send a line to the standard input of the server
  * @property {Promise<{ code: number | null, seconds: number }>} exit the end of the process
  * @property {(reason: string) => KillOutcome} kill taskkill /PID <pid> /T /F, for the pid it
- *   started. Says what happened: killed when taskkill ended it; ended when the process was
- *   seen to end before, so that nothing was issued; failed when the server may still be
- *   alive, which the error stream says too
+ *   started. Says what happened: killed when taskkill ended it, and again for every later
+ *   kill until the exit of the process is heard of; ended when there was nothing to end, the
+ *   process having been seen to end before or being gone when taskkill looked; failed when
+ *   the server may still be alive, which the error stream says too
  */
 
 /**
  * What came of a kill.
  * @typedef {object} KillOutcome
  * @property {"killed" | "ended" | "failed"} outcome
- * @property {string | null} failure why taskkill did not end the server, when it did not
+ * @property {string | null} failure why taskkill failed, when the outcome is failed
  */
 
 /**
@@ -226,7 +231,8 @@ export function createConsoleReader(consoleFile, logsDir, port) {
  *   is started: spawn, unless a test puts a process of its own in the place of the server
  * @param {(pid: number) => string | null} endTree how the process tree is ended once the
  *   server has to go: taskkill, unless a test makes it succeed or fail without touching a
- *   process. It gives why it failed, or null when it ended the process.
+ *   process. It gives why it failed, or null when it ended the process; `exit 128`, that
+ *   there was no process with the pid.
  * @returns {{ start(scenario: object): Run }}
  */
 export function createServerRunner(cfg, host = process, launch = spawn, endTree = taskkillTree) {
@@ -330,15 +336,26 @@ export function createServerRunner(cfg, host = process, launch = spawn, endTree 
             // start that failed, or the closing of its streams said so.
             const isAlive = () => !exited && child.pid !== undefined;
 
+            // The kill that taskkill did, for as long as the exit of the process is not heard
+            // of. taskkill returns before that, and till then the process is alive as far as
+            // isAlive knows: a kill asked for again in that moment is the same kill, and is
+            // answered as it was. taskkill does not run twice on one process.
+            let killed = null;
+
             // Ends the process tree, and says what happened. A process that was seen to end
-            // is left alone, its pid may be another's by now. taskkill runs and returns
+            // is left alone, its pid may be another's by now; so is one that was killed
+            // before, till its exit is heard of. One that taskkill does not find ended by
+            // itself in the instant before: nothing was to end. taskkill runs and returns
             // before anything else happens, which is what the listeners below need.
             const end = (reason) => {
                 if (!isAlive()) return { outcome: "ended", failure: null };
+                if (killed !== null) return killed;
                 note(`[gate3] kill: ${reason}`);
                 const failure = endTree(child.pid);
                 if (failure !== null) note(`[gate3] kill failed: ${failure}`);
-                return { outcome: failure === null ? "killed" : "failed", failure };
+                if (failure === TASKKILL_NOT_FOUND) return { outcome: "ended", failure: null };
+                killed = failure === null ? { outcome: "killed", failure: null } : null;
+                return killed ?? { outcome: "failed", failure };
             };
 
             // What the harness says of a kill on the error stream: one line, or nothing when
