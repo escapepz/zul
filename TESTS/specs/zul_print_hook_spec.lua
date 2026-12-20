@@ -14,6 +14,16 @@
 -- test, so a file-top capture would go stale after the first reset.
 local ZUL
 
+-- The hook reads the clock through an upvalue it captures at load, like print
+-- (zul_print_hook.lua:16): every test hands it a frozen clock, and a test that
+-- needs a time moves clockNow. The clock of the kit comes back after the test.
+local clockNow = 0
+local kitClock = getTimestampMs
+
+local function frozenClock()
+    return clockNow
+end
+
 local function setSandbox(mode, globalLevel)
     ZUL.sandboxOptions.printHookMode = mode
     ZUL.sandboxOptions.globalLogLevel = globalLevel
@@ -76,6 +86,8 @@ describe("zul print hook", function()
         -- capture exactly once (chain depth 1 per test).
         ZUL = require("zul")
         print = __print_capture
+        clockNow = 0
+        getTimestampMs = frozenClock
         resetHookState()
         -- stale SandboxVars from earlier suites make every fire re-run
         -- loadSandboxOptions and overwrite the mode this suite sets
@@ -86,6 +98,7 @@ describe("zul print hook", function()
     end)
 
     after_each(function()
+        getTimestampMs = kitClock
         Events.OnSave._fire()
         resetHookState()
         table.wipe(_pz_logs)
@@ -137,6 +150,26 @@ describe("zul print hook", function()
             Events.OnSave._fire()
             expect(#_pz_logs).toBe(2)
             expect(_pz_logs[2].message:find("L101", 1, true)).toBeTruthy()
+        end)
+
+        it("writes a buffer at most once per flush interval", function()
+            setSandbox("unified")
+            clockNow = 100000
+            print("first")
+            Events.OnTickEvenPaused._fire()
+            expect(#_pz_logs).toBe(1)
+
+            -- 1999 ms after the write: still inside the interval of two seconds
+            print("second")
+            clockNow = clockNow + 1999
+            Events.OnTickEvenPaused._fire()
+            expect(#_pz_logs).toBe(1)
+
+            -- 2000 ms: the interval is over
+            clockNow = clockNow + 1
+            Events.OnTickEvenPaused._fire()
+            expect(#_pz_logs).toBe(2)
+            expect(_pz_logs[2].message).toBe("second")
         end)
     end)
 
@@ -222,6 +255,20 @@ describe("zul print hook", function()
 
             expect(countConsole("filtered out")).toBe(1)
             expect(#_pz_logs).toBe(0)
+        end)
+
+        it("sends the prints of a file name two mods share to the unified sink", function()
+            armAttribution()
+            setSandbox("permod")
+            __zul_files.activated = { "mymod", "othermod" }
+            __zul_files.readers["othermod|media/lua/client/init.lua"] = { zulFakeReader = true }
+
+            print("shared name")
+            Events.OnSave._fire()
+
+            expect(#_pz_logs).toBe(1)
+            expect(_pz_logs[1].category).toBe("ZUL_Prints")
+            expect(_pz_logs[1].message:find("shared name", 1, true)).toBeTruthy()
         end)
 
         it("honors the global level gate in permod mode", function()
@@ -367,6 +414,24 @@ describe("zul print hook", function()
             print = hooked
             Events.OnGameBoot._fire()
             expect(countConsole("print() was wrapped by another mod")).toBe(1)
+        end)
+    end)
+
+    describe("identity mismatch", function()
+        it("routes every print to the console with one warning", function()
+            setSandbox("unified")
+            ZUL._VERSION = "1.2.2"
+            print("stray", 7)
+            print("again")
+
+            expect(countConsole("identity mismatch")).toBe(1)
+            expect(#__console).toBe(3)
+            expect(__console[2]).toBe("stray\t7")
+            expect(__console[3]).toBe("again")
+
+            Events.OnSave._fire()
+            expect(#_pz_logs).toBe(0)
+            ZUL._VERSION = "2.0.0"
         end)
     end)
 end)

@@ -1,7 +1,8 @@
 -- Gate 2 only: print hook smoke on the real VM. Flush behavior is asserted
--- in the Gate 1 suite; here we only prove the hook survives real dispatch
--- without erroring and that no real sink flush happens (OnSave and
--- OnTickEvenPaused are never fired).
+-- in the Gate 1 suite; here we prove that the hook survives real dispatch
+-- without erroring, the identity mismatch as far as a spec can see it, and
+-- that no real sink flush happens (OnSave and OnTickEvenPaused are never
+-- fired).
 
 local ZUL = require("zul")
 
@@ -12,6 +13,7 @@ describe("gate2 print hook smoke", function()
     end)
 
     after_each(function()
+        ZUL._VERSION = "2.0.0"
         _G.SandboxVars = {}
         ZUL.sandboxOptions.printHookMode = "off"
     end)
@@ -32,8 +34,31 @@ describe("gate2 print hook smoke", function()
         expect(pcall(print, { nested = "table arg" })).toBe(true)
     end)
 
-    it("identity check does not degrade to vanilla console", function()
-        expect(pcall(print, "after identity probe")).toBe(true)
+    it("identity mismatch hands every print to the engine's console, gate or no gate", function()
+        -- The hook has held the engine's print since it loaded, so a spec cannot read the
+        -- console here, nor count the warning (Gate 1 does both). What a spec sees on the
+        -- real VM, with the gate closed: a healthy hook ends the print before the argument
+        -- is formatted; under the mismatch the argument reaches the engine's print, which
+        -- runs the Lua tostring of it.
+        local calls = 0
+        local function counted()
+            calls = calls + 1
+            return "probed"
+        end
+        local probe = setmetatable({}, { __tostring = counted })
+        _G.SandboxVars.ZUL.GlobalLogLevel = 4
+        ZUL.loadSandboxOptions(true)
+
+        print(probe)
+        expect(calls).toBe(0)
+
+        ZUL._VERSION = "1.2.2"
+        local ok = pcall(print, probe)
+        print(probe)
+        ZUL._VERSION = "2.0.0"
+
+        expect(ok).toBe(true)
+        expect(calls).toBe(2)
         expect(type(ZUL._vanillaPrint)).toBe("function")
     end)
 end)
