@@ -38,7 +38,8 @@ The scenarios are in `lib/scenarios.mjs`, the judge in `lib/assert.mjs`, the flo
   `42/media` or `common/media`: a file that the build lacks or has with other bytes, or a file
   that the build has and the tree does not, as a build that did not clean first keeps a file
   that was deleted from the tree (`GATE3 setup error: stale build: ...`, exit code 2). Build
-  once more after a change to `zul2`, or run with `--from-source`.
+  once more after a change to `zul2`: `pnpm build` cleans first. A build that does not leaves
+  such a file there: remove the built item first, or run with `--from-source`.
 - **Node**, and nothing else: the harness uses Node built-ins only. It was written and run on
   Node 26; `package.json` names no version, and no older one was tried. The newest APIs it
   uses are `Object.hasOwn` and `fs.cpSync` in the modules (Node 16.9), and `t.mock.method` of
@@ -71,7 +72,10 @@ The ports are not those of the game (16261 and 16262), so a server of your own c
 running. When another process has one of them all the same, the server writes
 `Connection Startup Failed` and stays alive: the harness ends it, and the run stops with a
 setup error (below). The server is `zul_gate3`; its administrator is `admin`, with a password
-that the harness makes anew for every start. The server gets `-Xms512m -Xmx3072m`.
+that the harness makes anew for every start. The server gets `-Xms512m -Xmx3072m`, and it is
+started with the Java properties `-Dzomboid.steam=1` and `-Dzomboid.znetlog=1`
+(`JAVA_BEFORE` in `lib/runner.mjs`): both come from the plan of the harness, and the effect of
+the second on the server was not verified.
 
 ## How to run
 
@@ -377,5 +381,5 @@ code 128), nothing was to end, and `java-output.log` alone keeps
 | `lib/runner.mjs` | The dedicated server as a process: started, read, sent `quit`, killed |
 | `lib/reader.mjs` | The reader of the console file, which starts over when the file does |
 | `lib/report.mjs` | The table, the failures, the verdict line and the exit code |
-| `test/*.test.mjs` | The unit tests. They start no server; they write only under `.tmp/gate3/unit/` and remove it |
+| `test/*.test.mjs` | The unit tests. They start no server; they write only under `.tmp/gate3/unit/`, which they remove, and the test of the junction makes one more folder, `gate3-junction-<6 characters>`, in the temp dir of the system, which it removes too |
 | `local.config.example.json` | The placeholders of the local configuration |

@@ -153,7 +153,14 @@ export function changedFiles(sourceDir, builtDir) {
     }
     const inTree = new Set(files);
     for (const relative of built) {
-        if (!inTree.has(relative)) changed.push(relative);
+        // A name that differs from one of the tree only in case is that file on a volume
+        // that ignores the case (NTFS): the first loop found its bytes in the build. The
+        // tree has the name too, as the lookup here finds. On a volume that tells the cases
+        // apart it does not, and the file is reported, as the first loop reported the one of
+        // the tree.
+        if (!inTree.has(relative) && !fs.existsSync(path.join(sourceDir, relative))) {
+            changed.push(relative);
+        }
     }
     return changed.sort();
 }

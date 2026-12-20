@@ -14,7 +14,7 @@ import { runAll, runScenario } from "../run.mjs";
 // not one. Nothing here needs the game or the build: the game folder of a test holds the two
 // empty files provision looks for, and the mods come from a source tree of the test.
 //
-// One test ends processes: the last one, on the kill. What it ends is a Node child of the
+// Two tests end processes: the last two, on the kill. What they end is a Node child of the
 // test started with -e, in the place of the server.
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
