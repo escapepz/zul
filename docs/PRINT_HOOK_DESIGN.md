@@ -195,7 +195,7 @@ mandatory (architecture, not an option).
 
 1. SP: `Zomboid\Logs\<ts>_ZUL_Prints.txt` receives lines; console.txt has fewer prints; format is correct.
 2. PerMod (NO `-debug`): prints from zul_test → `<ts>_zul_test_prints.txt`; tag fail → unified.
-3. Disabled → vanilla; `ZUL.log` still goes to the console; hot reload does not double-wrap.
+3. Disabled → vanilla; `ZUL.log` still goes to the console (it logs at INFO, under the level gate); hot reload does not double-wrap.
 4. Dedicated server: server-side log file + flush on save.
 5. Benchmark before/after with `zul_test_performance` (Unified mode must be ≤ vanilla print).
 

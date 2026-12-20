@@ -41,7 +41,7 @@ The rest of this document describes ZUL v1, which still ships unchanged (a froze
 ## Features
 
 - **Multi-Level Logging**: TRACE, DEBUG, INFO, WARN, ERROR, FATAL (via `writeLog`)
-- **Direct Console Logging**: `.log()` method for immediate `print()` output
+- **Direct Console Logging**: `.log()` method for immediate `print()` output (it logs at INFO: nothing at WARN or above)
 - **Sandbox Options**: Configure global log levels and mod filtering via in-game settings
 - **Server/Client Identification**: Automatic side detection in logs ([SERVER], [CLIENT], [SINGLE_PLAYER])
 - **Structured Logging**: Support for context objects and details
