@@ -1,4 +1,4 @@
--- media/lua/client/performance/PerformanceMenu.lua
+-- media/lua/client/performance/performance_menu.lua
 -- Goal: Provide context menu options to trigger ZUL performance tests and monitor FPS.
 
 local function doStartBenchmark()

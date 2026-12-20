@@ -4,8 +4,10 @@ This directory contains tools for benchmarking and stress-testing the ZUL loggin
 
 ## Files
 
-- **[MyBenchmark.lua](./MyBenchmark.lua)**: A quantitative benchmark that measures how many log lines ZUL can process per second.
-- **[MyClientStressTest.lua](./MyClientStressTest.lua)**: A stress test designed to be run in-game to observe the impact of heavy logging on FPS and game stability.
+- **[my_benchmark.lua](./my_benchmark.lua)**: A quantitative benchmark that measures how many log lines ZUL can process per second.
+- **[my_client_stress_test.lua](./my_client_stress_test.lua)**: A stress test designed to be run in-game to observe the impact of heavy logging on FPS and game stability.
+- **[performance_menu.lua](./performance_menu.lua)**: The context menu that starts the benchmark and the stress test.
+- **[print_benchmark.lua](./print_benchmark.lua)**: A benchmark of the print hook, started from the Lua console with `ZUL_StartPrintBenchmark()`.
 
 ## How to Test
 
@@ -13,7 +15,7 @@ This directory contains tools for benchmarking and stress-testing the ZUL loggin
 
 The benchmark script generates 5,000 log entries and calculates the **Lines Per Second (LPS)**.
 
-1. Run the script via the debugger or by including it in your mod.
+1. In the game, open the context menu of the world: ZUL Performance Tests, then Run quantitative benchmark (5,000 logs). From the Lua console: `ZUL_StartBenchmark()`.
 2. Check the console/log for the final results table.
 3. **Guideline**: `DEBUG` logging should typically handle ~1,000 lines/sec without major impact.
 

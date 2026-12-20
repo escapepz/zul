@@ -1,4 +1,4 @@
--- MyBenchmark.lua
+-- media/lua/client/performance/my_benchmark.lua
 -- Goal: Measure how much log data ZUL produces per second and identify safe upper bounds.
 
 local hasZUL, ZUL = pcall(require, "zul")

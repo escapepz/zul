@@ -1,4 +1,4 @@
--- MyClientStressTest.lua
+-- media/lua/client/performance/my_client_stress_test.lua
 -- Goal: Verify that ZUL does not introduce noticeable FPS drops, log stalls, or GC pressure when logging is extremely noisy.
 
 local hasZUL, ZUL = pcall(require, "zul")
