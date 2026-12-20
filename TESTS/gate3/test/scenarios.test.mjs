@@ -51,6 +51,20 @@ const PLAN = {
     "v1-only": [["zul"], false, null],
 };
 
+// Part of the same table a third time, for four rows: where the probes of the suite must not
+// be, and what the file of the print hook has to be. `console` is expect.console of the row
+// as it is, where it is given; `prints` is its cell for _ZUL_Prints.txt. A row that is wrong
+// here passes every other test of this file and costs a start of the server.
+const PROBES = {
+    "exclude-upper": { prints: { has: ["probe-after-start"] } },
+    "exclude-lower": { prints: { has: ["probe-after-start"] } },
+    "include-other": { prints: { has: ["probe-after-start"] } },
+    "error-framework": {
+        console: { has: [], lacks: ["probe-at-boot", "probe-after-start"] },
+        prints: { exists: false },
+    },
+};
+
 // A log is read by the end of its name; the names here carry a time in front, as the engine
 // writes it: "<time>_<name>.txt".
 const fileName = (suffix) => `2026-12-14_05-29${suffix}`;
@@ -177,6 +191,21 @@ test("every row has the mods, the verdict and the sandbox that spec 7.9 gives it
             sandbox[key] = values[i];
         });
         assert.deepEqual(scenario.sandbox, sandbox, `${scenario.id}: sandbox`);
+    }
+});
+
+test("four rows hold the probes and the file of the print hook that spec 7.9 gives them", () => {
+    for (const [id, planned] of Object.entries(PROBES)) {
+        const row = findScenario(id);
+        assert.ok(row !== undefined, `${id}: a row of the table`);
+        if (planned.console !== undefined) {
+            assert.deepEqual(row.expect.console, planned.console, `${id}: the console`);
+        }
+        assert.deepEqual(
+            row.expect.logs["_ZUL_Prints.txt"],
+            planned.prints,
+            `${id}: _ZUL_Prints.txt`,
+        );
     }
 });
 

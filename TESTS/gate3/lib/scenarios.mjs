@@ -155,6 +155,9 @@ const EXCLUDE_EXPECT = {
         // An excluded mod keeps the level INFO, whatever the global level is; the others follow it.
         "_ZUL_Shared.txt": { has: ["Shared INFO"], lacks: ["Shared TRACE", "Shared DEBUG"] },
         "_ZUL_Dep.txt": { has: ["Dep TRACE"] },
+        // The row settles on the probe in the unified file, so the file is checked: the judge
+        // then names a probe that never came.
+        "_ZUL_Prints.txt": { has: ["probe-after-start"] },
     },
 };
 
@@ -193,6 +196,9 @@ const includeOther = {
             "_ZUL.txt": { has: ["Filtering enabled for 1 mods"] },
             "_ZUL_Shared.txt": { lacks: ["Shared DEBUG"] },
             "_ZUL_Dep.txt": { lacks: ["Dep DEBUG"] },
+            // The row settles on the probe in the unified file, so the file is checked: the judge
+            // then names a probe that never came.
+            "_ZUL_Prints.txt": { has: ["probe-after-start"] },
         },
     },
 };
@@ -210,10 +216,13 @@ const errorFramework = {
         // ERROR although the framework is not in the include list. The two managed loggers are
         // not in the list either, so they keep the level INFO whatever the global level is
         // (zul.lua, getEffectiveLevel): their files exist, with INFO lines and without DEBUG.
-        console: { has: [], lacks: ["probe-after-start"] },
+        // The gate of the hook is the global level, not the include list: above INFO it drops
+        // the probes as in warn-gate, so no file is made and none is on the console.
+        console: { has: [], lacks: ["probe-at-boot", "probe-after-start"] },
         logs: {
             "_ZUL_Shared.txt": { has: ["Shared INFO"], lacks: ["Shared DEBUG"] },
             "_ZUL_Dep.txt": { has: ["Dep INFO"], lacks: ["Dep DEBUG"] },
+            "_ZUL_Prints.txt": { exists: false },
         },
     },
 };

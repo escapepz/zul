@@ -25,8 +25,9 @@ The scenarios are in `lib/scenarios.mjs`, the judge in `lib/assert.mjs`, the flo
   one unit test of the folder needs `taskkill.exe` too (the test "no server left behind" in
   `test/flow.test.mjs`).
 - **The Steam client, running.** The server is started in Steam mode. A server that ends
-  before any line of ZUL is in its console did not start, as far as the harness can tell: the
-  usual cause is a Steam client that is not running, and the run stops with a setup error.
+  before any line of ZUL or of the test mod is in its console did not start, as far as the
+  harness can tell: the usual cause is a Steam client that is not running, and the run stops
+  with a setup error.
 - **The game install**, the folder that holds `projectzomboid.jar` and `jre64/`. `zul2`
   declares `versionMin=42.22.0` (`zul2/42/mod.info`): an older game does not load it. A
   scenario where nothing prints a verdict waits the whole 300 seconds and fails with
@@ -38,7 +39,8 @@ The scenarios are in `lib/scenarios.mjs`, the judge in `lib/assert.mjs`, the flo
 - **Node**, and nothing else: the harness uses Node built-ins only. It was written and run on
   Node 26; `package.json` names no version, and no older one was tried. The newest APIs it
   uses are `Object.hasOwn` and `fs.cpSync` in the modules (Node 16.9), and `t.mock.method` of
-  `node:test` in the unit tests (Node 18.8). The unit tests need no game and no build.
+  `node:test` in the unit tests (Node 18.13.0, or 19.1.0 in the 19 line). The unit tests need
+  no game and no build.
 
 ## How to configure
 
@@ -126,7 +128,7 @@ the test mods print while their files load is on the console in every mode: two 
 | `exclude-upper` | Global TRACE, mode 2, `ExcludeMods=ZUL_Shared` | An excluded mod keeps the level INFO whatever the global level is: no TRACE and no DEBUG line |
 | `exclude-lower` | Global TRACE, mode 2, `ExcludeMods=zul_shared` | The same outcome with the name in lower case |
 | `include-other` | Global TRACE, mode 2, `IncludeMods=OtherMod` | With an include list only its members follow the global level: `ZUL.txt` says `Filtering enabled for 1 mods`, the others write no DEBUG line |
-| `error-framework` | Global ERROR, mode 2, `IncludeMods=OtherMod` | The framework writes its init line at Global ERROR although it is not in the include list. The loggers outside the list keep the level INFO, so their files have no DEBUG line. The probe of `OnServerStarted` is on no console |
+| `error-framework` | Global ERROR, mode 2, `IncludeMods=OtherMod` | The framework writes its init line at Global ERROR although it is not in the include list. The loggers outside the list keep the level INFO, so their files have no DEBUG line. Above INFO the hook drops every print it takes: no file, no probe on the console |
 | `v1-only` | only `zul`, the mod ZUL 1 | ZUL 1 alone on a server: its notice about ZUL 2 on the console, `ZUL.txt` with its init line, no `ZUL_Prints.txt`. No verdict is expected |
 
 Every scenario with ZUL 2 also has to show two things. `ZUL.txt` has
@@ -158,11 +160,17 @@ expectation, for example `log _ZUL_Prints.txt must have "[zul_test] probe-at-boo
 a line that is missing the lines that came closest, prefixed `closest:`.
 
 A scenario fails when its verdict is not the one its row expects (`PASS`, or none for
-`v1-only`), when an expectation on its console or its files does not hold, when the flow
-waited 300 seconds for what ends its wait (the verdict, or `*** SERVER STARTED ****` for
-`v1-only`), or when its server ended by itself before `quit`. So a row can show `PASS` in the
-column `Lua verdict` and fail on its files. A server that had to be ended by the harness after
-it ignored `quit` is shown as `killed` and fails its scenario only under `--strict-exit`.
+`v1-only`), when the console has more than one `[ZUL_TEST] VERDICT` line or more than one
+`[ZUL_TEST] SUMMARY` line, when the RAW line of the suite is not there or does not show the
+values the harness wrote (`RAW line: not found`, or
+`RAW line: expected GlobalLogLevel=5, got GlobalLogLevel=3`), when an expectation on its
+console or its files does not hold, when the flow waited 300 seconds for what ends its wait
+(the verdict, or `*** SERVER STARTED ****` for `v1-only`), or when its server ended by itself
+before `quit`. So a row can show `PASS` in the column `Lua verdict` and fail on its files. The
+column `files` says `FAIL` only for an expectation on the console or on a log file, so a row
+can show `PASS` and `ok` and fail all the same: on more than one VERDICT or SUMMARY line, or
+on the RAW line. A server that had to be ended by the harness after it ignored `quit` is shown
+as `killed` and fails its scenario only under `--strict-exit`.
 
 The artifacts of a run are in `.tmp/gate3/<run-id>/`: `result.json`, which holds the rows with
 their failures, and one folder per scenario with:
@@ -178,8 +186,16 @@ their failures, and one folder per scenario with:
 
 `<run-id>` is the local time at the start of the run, as
 `<year><month><day>-<hour><minute><second>`, for example `20261214-052920`. The run does not
-say which folder it used: take the newest of the folders so named in `.tmp/gate3/`. Only the
-lines of a setup error name a folder (`artifacts:` below).
+say which folder it used: take the newest of the folders so named in `.tmp/gate3/`.
+
+Not every run leaves a folder. A run that provision refuses in its first scenario removes the
+folder it had made, and a configuration error or an unknown id makes none. The newest folder
+is then the one of an earlier run: the time in its name is the start of that run, not of the
+one you are reading. What the run printed says that it left none: the error line alone,
+without the table, for the configuration and the unknown id; the first line, the verdict line
+and the error line, without a line that names a folder, for the refusal of provision. A run
+that came as far as a start of the server leaves its folder. Only the lines of a setup error
+name a folder (`artifacts:` below).
 
 What else a failure can say:
 
@@ -201,11 +217,20 @@ What else a failure can say:
 
   `<m>` is the number of scenarios of the run and `<k>` those without a result, the one that
   stopped the run included. The rows of the scenarios that ran, with their `FAIL` blocks,
-  stand between the first line and the verdict line. The configuration and an unknown id end
-  the run before the table: their `GATE3 setup error:` line stands alone. What provision
-  refuses in the first scenario (a stale build, a game file that is missing) ends it before its
-  start: the first line, the verdict line, then the line of the error, without the lines of
-  the scenario.
+  stand between the first line and the verdict line.
+
+  The configuration and an unknown id end the run before the table: their
+  `GATE3 setup error:` line stands alone, with exit code 2. The game files are checked with
+  the configuration (`requireGameFiles`, called by `loadConfig`), before any scenario;
+  `provision` asks for them again as its first step, which a run never reaches with one
+  missing. So a game file that is missing ends the run before the table, with
+  `GATE3 setup error: pzHome has no jre64/bin/java.exe: <dir>`, or
+  `GATE3 setup error: pzHome has no projectzomboid.jar: <dir>`, alone.
+
+  The table and the verdict `INCOMPLETE` are for what stops the run inside `runAll`. What
+  provision refuses in the first scenario (a stale build, a mod folder that is missing, a
+  cache dir that is not empty and has no marker) ends it before the start of the server: the
+  first line, the verdict line, then the line of the error, without the lines of the scenario.
 
   Five things end a run this way:
 

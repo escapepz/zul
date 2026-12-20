@@ -25,7 +25,6 @@ const BOOLEAN_FLAGS = {
     "--list": "list",
     "--check": "check",
     "--strict-exit": "strictExit",
-    "--verbose": "verbose",
 };
 
 const VALUE_FLAGS = {
@@ -49,7 +48,6 @@ export function parseArgs(argv) {
         list: false,
         check: false,
         strictExit: false,
-        verbose: false,
         options: {},
     };
     for (let i = 0; i < argv.length; i++) {
@@ -148,7 +146,6 @@ export function loadConfig({ flags, env, repoRoot, localConfig }) {
         list: flags.list,
         check: flags.check,
         strictExit: flags.strictExit,
-        verbose: flags.verbose,
         repoRoot,
         serverName: "zul_gate3",
         adminUser: "admin",
