@@ -303,30 +303,27 @@ local function hookedPrint(...)
     if mode == "off" then
         return vanillaPrint(...)
     end
+    -- Per-mod attribution still needs the line (a mod ZUL does not manage gets it on the
+    -- console); everywhere else a closed gate ends the print before a line is built.
+    if mode ~= "permod" and not globalLevelGatePass() then
+        return
+    end
     local ok, line = pcall(formatArgs, ...)
     if not ok then
         return vanillaPrint(...)
     end
+    local base = UNIFIED_SINK_BASE
     if mode == "permod" and callframeOk and mapLegOk then
         local modID = attributeCaller()
         if modID and not ZUL.shouldApplySandboxSettings(modID) then
             return vanillaPrint(line)
         end
-        if not globalLevelGatePass() then
-            return
-        end
-        local named = modID and sinkNameFor(modID) or false
-        local base = named ~= false and named or UNIFIED_SINK_BASE
-        local buf = appendLine(base, line)
-        if buf.n >= FLUSH_MAX_LINES then
-            flushSink(buf)
-        end
-        return
+        base = modID and sinkNameFor(modID) or UNIFIED_SINK_BASE
     end
     if not globalLevelGatePass() then
         return
     end
-    local buf = appendLine(UNIFIED_SINK_BASE, line)
+    local buf = appendLine(base, line)
     if buf.n >= FLUSH_MAX_LINES then
         flushSink(buf)
     end

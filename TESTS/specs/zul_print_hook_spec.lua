@@ -159,6 +159,30 @@ describe("zul print hook", function()
 
             expect(#_pz_logs).toBe(1)
         end)
+
+        it("does not format a print the gate drops", function()
+            local calls = 0
+            local function counted()
+                calls = calls + 1
+                return "probed"
+            end
+            local probe = setmetatable({}, { __tostring = counted })
+
+            -- an open gate still formats the line: the probe is live
+            setSandbox("unified", 30)
+            print(probe)
+            expect(calls).toBe(1)
+
+            setSandbox("unified", 40)
+            print(probe)
+
+            expect(calls).toBe(1)
+
+            Events.OnSave._fire()
+
+            expect(#_pz_logs).toBe(1)
+            expect(_pz_logs[1].message).toBe("probed")
+        end)
     end)
 
     describe("permod attribution", function()
