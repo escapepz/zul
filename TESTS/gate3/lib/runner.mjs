@@ -41,6 +41,13 @@ const TASKKILL_NOT_FOUND = "exit 128";
 // The exit code of a process that was interrupted: 128 + SIGINT.
 const INTERRUPTED_EXIT_CODE = 130;
 
+// The signals that interrupt the harness. Each needs a listener for as long as a server
+// runs: a signal that nobody listens for ends Node at once, without the kill, and the server
+// stays alive on its two ports. On Windows, where Gate 3 runs, SIGBREAK is Ctrl+Break and
+// SIGHUP the closing of the console window (Windows ends Node about ten seconds after it;
+// the listener runs before that); SIGTERM is never sent there.
+const INTERRUPT_SIGNALS = ["SIGINT", "SIGTERM", "SIGBREAK", "SIGHUP"];
+
 // Four of the five signals that the server did not start (spec 7.5), each with its message,
 // in the order in which they win: of the rows the text holds, the first gives the message.
 // They sit behind the header of the engine, so they are looked for anywhere in the text.
@@ -233,10 +240,12 @@ export function createConsoleReader(consoleFile, logsDir, port) {
  * @param {object} cfg the configuration of the run, with one field more than loadConfig
  *   gives: artifactRoot, the folder of this run under .tmp/gate3. The standard output and
  *   error of the process go to <artifactRoot>/<scenario.id>/java-output.log.
- * @param {object} host the process the harness runs in. The runner listens on it for
- *   SIGINT, SIGTERM and exit, and ends it with 130 once the kill of an interrupt is done.
- *   A test passes an object of its own, and simulates an interrupt without ending the
- *   test runner.
+ * @param {object} host the process the harness runs in. The runner listens on it for the
+ *   signals that can interrupt the harness, SIGINT, SIGTERM, SIGBREAK and SIGHUP
+ *   (INTERRUPT_SIGNALS), and for exit, and ends it with 130 once the kill of an interrupt
+ *   is done. Each signal needs its listener: a signal that nobody listens for ends the host
+ *   at once, without the kill, and the server stays alive. A test passes an object of its
+ *   own, and simulates an interrupt without ending the test runner.
  * @param {(file: string, args: string[], options: object) => object} launch how the server
  *   is started: spawn, unless a test puts a process of its own in the place of the server
  * @param {(pid: number) => string | null} endTree how the process tree is ended once the
@@ -265,6 +274,11 @@ export function createServerRunner(cfg, host = process, launch = spawn, endTree 
             const password = newPassword();
             const args = [
                 ...JAVA_BEFORE,
+                // Where the Java machine writes its report when it crashes; %p is the pid.
+                // Without the option that is the working folder of the process, which is the
+                // game folder here: with it the report is a file of the cache dir, as
+                // everything else a run writes.
+                `-XX:ErrorFile=${path.join(cfg.cacheDir, "hs_err_pid%p.log")}`,
                 ...cfg.javaArgs,
                 ...JAVA_AFTER,
                 ...serverArgs(cfg, password),
@@ -385,10 +399,10 @@ export function createServerRunner(cfg, host = process, launch = spawn, endTree 
             // No server left behind. The server has no console of its own, so Ctrl+C does
             // not reach it; and when the harness ends on an error of its own, no finally
             // runs. So the server is killed where the host says so: on a signal that
-            // interrupts the harness, and on the exit of the host, which is also how an
-            // uncaught exception ends it (no listener for that one: it changes what Node
-            // does with the error). Everything here is synchronous, as an exit listener
-            // has to be.
+            // interrupts the harness, every one of INTERRUPT_SIGNALS, and on the exit of the
+            // host, which is also how an uncaught exception ends it (no listener for that
+            // one: it changes what Node does with the error). Everything here is
+            // synchronous, as an exit listener has to be.
             const onInterrupt = (signal) => {
                 const kill = end(`the harness was interrupted by ${signal}`);
                 const line = lineOfKill(`GATE3: ${signal}`, kill);
@@ -397,19 +411,22 @@ export function createServerRunner(cfg, host = process, launch = spawn, endTree 
                 stopListening();
                 host.exit(INTERRUPTED_EXIT_CODE);
             };
-            const onSigint = () => onInterrupt("SIGINT");
-            const onSigterm = () => onInterrupt("SIGTERM");
+            // One listener per signal, the same for all but its name; each is kept, to be
+            // removed again.
+            const onSignal = new Map(
+                INTERRUPT_SIGNALS.map((signal) => [signal, () => onInterrupt(signal)]),
+            );
             const onHostExit = () => {
                 const line = lineOfKill("GATE3: the harness exited", end("the harness exited"));
                 if (line !== null) console.error(line);
             };
             const stopListening = () => {
-                host.removeListener("SIGINT", onSigint);
-                host.removeListener("SIGTERM", onSigterm);
+                for (const [signal, listener] of onSignal) {
+                    host.removeListener(signal, listener);
+                }
                 host.removeListener("exit", onHostExit);
             };
-            host.on("SIGINT", onSigint);
-            host.on("SIGTERM", onSigterm);
+            for (const [signal, listener] of onSignal) host.on(signal, listener);
             host.on("exit", onHostExit);
 
             const reader = createConsoleReader(consoleFile, logsDir, cfg.port);

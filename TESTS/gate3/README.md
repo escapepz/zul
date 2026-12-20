@@ -313,7 +313,7 @@ killed has `server was killed`, and nothing more.
 | 0 | Every scenario passed |
 | 1 | At least one scenario failed: its verdict, an expectation on its console or its files, no verdict in time, or a server that ended by itself. Under `--strict-exit`, also a server that the harness ended with taskkill, or that ended by itself after `quit` with a code other than 0 |
 | 2 | A setup error: the configuration, the game files, a stale build, a server that did not start (a port it could not take, among others) or could not be ended. The run stops there. When a scenario was reached, the scenarios that ran are reported and the verdict is `INCOMPLETE`. The code is 2 as well when a scenario failed before the setup error stopped the run: the exit code alone then says "setup error", and a script that reads only the code does not see that a scenario failed. The verdict line says it (`passed <n> of <m>`), with the `FAIL` blocks |
-| 130 | The run was interrupted, by Ctrl+C or by a termination signal. The harness ends its server first when it can, and says what came of it on the error stream: `GATE3: SIGINT: killed the server of <scenario> (pid <n>)`, or `GATE3: SIGINT: could not end the server of <scenario> (pid <n>); it may still be alive (taskkill: <why>)`, or `GATE3: SIGINT: no server was running`. Then it ends |
+| 130 | The run was interrupted: by Ctrl+C, by Ctrl+Break, by the console window being closed, or by a termination signal. The harness listens for `SIGINT`, `SIGTERM`, `SIGBREAK` and `SIGHUP` while a server runs, because a signal that nobody listens for ends Node at once, without the kill, and the server would stay alive on its two ports (the last two are Windows: Ctrl+Break, and the closing of the console window). The harness ends its server first when it can, and says what came of it on the error stream: `GATE3: SIGINT: killed the server of <scenario> (pid <n>)`, or `GATE3: SIGINT: could not end the server of <scenario> (pid <n>); it may still be alive (taskkill: <why>)`, or `GATE3: SIGINT: no server was running`. Then it ends |
 
 The harness ends its server whenever it can, and says so when it could not. A kill that
 taskkill did not do is said on the error stream, in a line of this shape:
@@ -345,8 +345,12 @@ code 128), nothing was to end, and `java-output.log` alone keeps
    `workshopOut` and never writes, renames or deletes anything there. On the machine of the
    owner that folder is the `Workshop` folder of the real Zomboid user dir, where the real game,
    the saves and the logs live. The harness writes only inside `cacheDir` and inside
-   `.tmp/gate3/`. The test server runs on its own cache dir, so the real game does not see it.
-   It cleans a folder only when that folder holds the marker `.gate3-home`, which it writes when
+   `.tmp/gate3/`. The test server runs on its own cache dir, so the real game does not see
+   it, and it writes there too: its save, its logs, and `hs_err_pid<pid>.log`, the report of
+   a crash of its Java machine. The server runs with the game folder as its working folder,
+   where the Java machine puts that report unless `-XX:ErrorFile` names another file, which
+   the command line of the server does (`lib/runner.mjs`). The harness cleans a folder only
+   when that folder holds the marker `.gate3-home`, which it writes when
    it makes the cache dir; a cache dir that is not empty and has no marker ends the run with
    exit code 2.
 2. **ERROR lines of vanilla are not failures.** A clean start of the server logs ERROR lines of

@@ -333,6 +333,8 @@ const artifactsLine = (cfg) => `artifacts: ${path.resolve(cfg.artifactRoot)}`;
 // The harmless Node child that takes the place of the server in the test of the kill: it
 // does nothing until something ends it.
 const IDLE_ARGS = ["-e", "setInterval(() => {}, 1000)"];
+// The signals that can interrupt the harness while a server runs.
+const INTERRUPTS = ["SIGINT", "SIGTERM", "SIGBREAK", "SIGHUP"];
 const javaOutput = (cfg, id) => path.join(cfg.artifactRoot, id, "java-output.log");
 
 // The process the harness runs in, as a test makes it: the signals and the exit are events
@@ -1167,6 +1169,7 @@ test("no server left behind, and the kill on this platform: a harmless Node chil
     assert.ok(
         log.includes(
             `[gate3] command: ${javaExe} -Dzomboid.steam=1 -Dzomboid.znetlog=1 ` +
+                `-XX:ErrorFile=${path.join(cfg.cacheDir, "hs_err_pid%p.log")} ` +
                 "-Djava.library.path=./win64/;./ -cp .;projectzomboid.jar zombie.network.GameServer " +
                 `-cachedir=${cfg.cacheDir} -servername zul_gate3 -port 16300 -udpport 16301 ` +
                 "-adminusername admin -adminpassword <not logged>\n",
@@ -1178,8 +1181,9 @@ test("no server left behind, and the kill on this platform: a harmless Node chil
     assert.match(log, /\[gate3\] exit \d+\n$/, log);
 
     // 2. An interrupt, through the injected process object: the server is killed, one line
-    //    says what, and the harness is asked to end with 130.
-    for (const signal of ["SIGINT", "SIGTERM"]) {
+    //    says what, and the harness is asked to end with 130. Every signal that can
+    //    interrupt the harness.
+    for (const signal of INTERRUPTS) {
         const host = fakeHost();
         const interrupted = createServerRunner(world(t).cfg, host, idle).start(scenario("first"));
         host.emit(signal);
@@ -1248,9 +1252,10 @@ test("no server left behind, and the kill on this platform: a harmless Node chil
         /^GATE3 setup error: the server ended after 0 s with code \d+, before any line of ZUL/,
     );
     assert.ok(flowRun.stdout.includes("GATE3: the server wrote nothing to the console"), flowRun.stdout);
-    assert.equal(host.listenerCount("SIGINT") + host.listenerCount("SIGTERM") + host.listenerCount("exit"), 0);
-    // Four servers and the harness: the flow started no second server.
-    assert.equal(children.length, 5);
+    // No listener is left on the host: neither for a signal nor for the exit.
+    assert.deepEqual(host.eventNames(), []);
+    // Six servers and the harness: the flow started no second server.
+    assert.equal(children.length, 7);
     assert.deepEqual(stderr, []);
 });
 

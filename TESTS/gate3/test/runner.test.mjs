@@ -43,6 +43,11 @@ function captureErrors(t) {
 // The start of a line of the general logger, as the engine writes it.
 const GENERAL = "LOG  : General      f:0 st:187,";
 
+// The signals that can interrupt the harness while a server runs, and what the host
+// listens for then: one listener per signal, and one for the exit.
+const INTERRUPTS = ["SIGINT", "SIGTERM", "SIGBREAK", "SIGHUP"];
+const LISTENED = [...INTERRUPTS, "exit"].sort();
+
 // Lines of the console of a clean start of the server (2129 lines, 60 of them ERROR): every
 // shape of ERROR line is here, the twelve repeats of the first are one, and the paths of
 // the machine are replaced. A clean start holds no signal.
@@ -419,7 +424,7 @@ test("the listeners last as long as the run, and never touch a process that was 
     const run = createServerRunner(runnerCfg(scratch(t)), host, brief.launch).start(SCENARIO);
     // Never a child behind a failed test: in a passing run it has ended long before.
     t.after(() => brief.child()?.kill());
-    assert.deepEqual([...host.eventNames()].sort(), ["SIGINT", "SIGTERM", "exit"]);
+    assert.deepEqual([...host.eventNames()].sort(), LISTENED);
 
     assert.deepEqual(await run.exit, { code: 3, seconds: 0 });
     // The run is over: the listeners are gone, and a signal or an exit is nobody's to answer.
@@ -441,7 +446,7 @@ test("an interrupt with no server to kill still ends the harness with 130", { ti
     // No java.exe in the game folder of the test: the start fails, and nothing runs.
     const run = createServerRunner(runnerCfg(scratch(t)), host).start(SCENARIO);
     assert.equal(run.pid, null);
-    assert.deepEqual([...host.eventNames()].sort(), ["SIGINT", "SIGTERM", "exit"]);
+    assert.deepEqual([...host.eventNames()].sort(), LISTENED);
     // The start failed, but the runner was not told yet: there is no pid to kill.
     host.emit("SIGINT");
     assert.deepEqual(host.exitCodes, [130]);
@@ -470,7 +475,7 @@ test("what the harness says of a kill: killed only when taskkill ended the serve
     const ended = start(() => null);
     assert.deepEqual(ended.run.kill("a test"), { outcome: "killed", failure: null });
     assert.deepEqual(stderr.splice(0), [], "a kill that went well is not news");
-    for (const signal of ["SIGINT", "SIGTERM"]) {
+    for (const signal of INTERRUPTS) {
         const { host } = start(() => null);
         host.emit(signal);
         assert.deepEqual(host.exitCodes, [130], signal);
@@ -486,7 +491,7 @@ test("what the harness says of a kill: killed only when taskkill ended the serve
     const failed = start(refuses);
     assert.deepEqual(failed.run.kill("a test"), { outcome: "failed", failure: "exit 1" });
     assert.deepEqual(stderr.splice(0), [`GATE3: could not end the server of probe ${PID}${ALIVE}`]);
-    for (const signal of ["SIGINT", "SIGTERM"]) {
+    for (const signal of INTERRUPTS) {
         const { host } = start(refuses);
         host.emit(signal);
         assert.deepEqual(host.exitCodes, [130], signal);
@@ -593,7 +598,7 @@ test("a process taskkill does not find is one that ended by itself in the instan
 
     // 2. An interrupt, and the exit of the harness: nothing was to end, as for a server that
     //    was not running.
-    for (const signal of ["SIGINT", "SIGTERM"]) {
+    for (const signal of INTERRUPTS) {
         const { host } = start();
         host.emit(signal);
         assert.deepEqual(host.exitCodes, [130], signal);
