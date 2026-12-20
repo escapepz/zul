@@ -8,84 +8,56 @@ if not hasZUL or type(ZUL) ~= "table" or not ZUL.new or not ZUL.Level then
     return
 end
 
-local logger = nil
-local startTime = nil
-local lines = 0
-local BENCH_LIMIT = 5000
+local format = string.format
+local getTimestampMs = getTimestampMs
 
--- cache newrandom
-local myRandom = newrandom()
+-- The lines of one benchmark. They are logged in one loop, and the loop is timed as a whole:
+-- the number is what ZUL takes for a line. Logged a hundred at a time on each game tick, as
+-- before, the benchmark measured the frame rate, since its lines a second were at most 100
+-- times that, whatever ZUL cost. The time comes from getTimestampMs(): os.time() moves in
+-- steps of one second.
+local BENCH_LINES = 5000
 
-local function GetIRLTimestamp()
-    return math.floor(os.time())
-end
+local function runBenchmark()
+    local logger = ZUL.new("ZUL_Bench")
+    logger:setLevel(ZUL.Level.DEBUG)
+    -- cache newrandom
+    local myRandom = newrandom()
 
-local function benchTick()
-    if not logger then
-        return
-    end
-    if not startTime then
-        startTime = GetIRLTimestamp()
-        print("ZUL Benchmark: Started")
-    end
-
-    for i = 1, 100 do
+    print("ZUL Benchmark: Started (" .. BENCH_LINES .. " lines in one loop)")
+    local started = getTimestampMs()
+    for i = 1, BENCH_LINES do
         logger:debug("Bench", {
             index = i,
             value = myRandom:random(),
         })
-        lines = lines + 1
     end
+    local elapsedMs = getTimestampMs() - started
 
-    if lines >= BENCH_LIMIT then
-        local endTime = GetIRLTimestamp()
-        local seconds = (endTime - startTime) * 1.0
-        -- Fallback to a small value if the benchmark finished in less than 1 second (os.time resolution)
-        if seconds <= 0 then
-            seconds = 0.001
-        end
-        local lps = lines / seconds
+    -- The clock moves in steps of one millisecond. A rate made from a loop that took none
+    -- would be made up, so there is none then.
+    local linesPerSecond = elapsedMs > 0 and BENCH_LINES * 1000 / elapsedMs or nil
 
-        logger:info("BenchmarkResult", {
-            lines = lines,
-            seconds = seconds,
-            linesPerSecond = lps,
-        })
+    logger:info("BenchmarkResult", {
+        lines = BENCH_LINES,
+        ms = elapsedMs,
+        linesPerSecond = linesPerSecond,
+    })
 
-        -- Note: print() is used intentionally here to provide immediate feedback in the console.
-        -- This is part of the benchmark tool reporting and not standard mod logic.
-        print("------------------------------------------")
-        print(string.format("ZUL Benchmark Results:"))
-        print(string.format("Total Lines: %d", lines))
-        print(string.format("Elapsed Time: %.2f seconds", seconds))
-        print(string.format("Lines Per Second: %.2f", lps))
-        print("------------------------------------------")
-
-        ---@diagnostic disable-next-line: impossible-if, unnecessary-if
-        if Events and type(Events) == "table" and Events.OnTick then
-            Events.OnTick.Remove(benchTick)
-        end
-        print("ZUL Benchmark: Finished")
+    -- Note: print() is used intentionally here to provide immediate feedback in the console.
+    -- This is part of the benchmark tool reporting and not standard mod logic.
+    print("------------------------------------------")
+    print("ZUL Benchmark Results:")
+    print(format("Total Lines: %d", BENCH_LINES))
+    print(format("Elapsed Time: %.0f ms", elapsedMs))
+    if linesPerSecond then
+        print(format("Lines Per Second: %.2f", linesPerSecond))
+    else
+        print("Lines Per Second: none, the loop took less than 1 ms")
     end
+    print("------------------------------------------")
 end
 
 ZUL_StartBenchmark = function()
-    ---@diagnostic disable-next-line: impossible-if, unnecessary-if
-    if not hasZUL then
-        return
-    end
-    logger = ZUL.new("ZUL_Bench")
-    logger:setLevel(ZUL.Level.DEBUG)
-    lines = 0
-    startTime = nil
-
-    ---@diagnostic disable-next-line: impossible-if, unnecessary-if
-    if Events and type(Events) == "table" and Events.OnTick then
-        Events.OnTick.Add(benchTick)
-    else
-        print("ZUL Benchmark: Events.OnTick not available (running sync loop)")
-        for i = 1, 50 do
-            benchTick()
-        end
-    end
+    runBenchmark()
 end
