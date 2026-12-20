@@ -37,16 +37,27 @@ function taskkillTree(pid) {
 // The exit code of a process that was interrupted: 128 + SIGINT.
 const INTERRUPTED_EXIT_CODE = 130;
 
-// Three of the four signals that the server did not start (spec 7.5), each with its
+// Four of the five signals that the server did not start (spec 7.5), each with its
 // message. They sit behind the header of the engine, so they are looked for anywhere in the
 // text. The third is anchored on the logger that threw: a clean start has a dozen lines
 // that end in `Exception thrown` too, from other loggers, over a stack trace that names
 // GameServer.main. The fourth signal, a process that ends before any line of ZUL or of the
 // test mod, is in run.mjs: it needs the state of the process.
+//
+// The fifth is a port the server could not take: another server on it, or two runs at once.
+// The process stays alive after the line. The wording is that of the console of the spike;
+// only the substring is matched. The message is a function of the port of the run, so that
+// it names the two ports to check.
 const SETUP_SIGNALS = [
     ["unknown option", "the server rejected an option (see server-console.txt)"],
     ["Enter new administrator password", "the server asks for an administrator password"],
     ["GameServer.main> Exception thrown", "the server threw in main (see server-console.txt)"],
+    [
+        "Connection Startup Failed",
+        (port) =>
+            `the server could not take its ports ${port} and ${port + 1} ` +
+            "(Connection Startup Failed): is another server running?",
+    ],
 ];
 
 // The verdict line of the suite. The word ends at its last letter: the copy of the DebugLog
@@ -77,16 +88,28 @@ export function serverArgs(cfg, password) {
 }
 
 /**
- * The message of the first of the three console signals that the console text holds, in
- * the order of the brief, or null when it holds none.
+ * The message of the first of the console signals that the console text holds, in the order
+ * of the brief, or null when it holds none. The message of the port signal names the two
+ * ports of the run.
  * @param {string} text what the server wrote so far
+ * @param {number} port the port of the run; the game port is one higher
  * @returns {string | null}
  */
-export function setupErrorOf(text) {
+export function setupErrorOf(text, port) {
     for (const [signal, message] of SETUP_SIGNALS) {
-        if (text.includes(signal)) return message;
+        if (!text.includes(signal)) continue;
+        return typeof message === "function" ? message(port) : message;
     }
     return null;
+}
+
+/**
+ * The administrator password of a start: sixteen characters of hex. Hex has no dash, so
+ * the value can never look like an option in the token after -adminpassword (serverArgs).
+ * @returns {string}
+ */
+export function newPassword() {
+    return randomBytes(8).toString("hex");
 }
 
 /** The word of the last `[ZUL_TEST] VERDICT <word>` of the console text: PASS, FAIL, SKIP. */
@@ -133,8 +156,9 @@ function newestDebugLog(logsDir) {
  * setupError() and verdict(). Each call to text() adds what was written since the last one.
  * @param {string} consoleFile <cacheDir>/server-console.txt
  * @param {string} logsDir <cacheDir>/Logs
+ * @param {number} port the port of the run, for the message of the port signal
  */
-export function createConsoleReader(consoleFile, logsDir) {
+export function createConsoleReader(consoleFile, logsDir, port) {
     const consoleReader = createTailReader(consoleFile);
     // One reader per file. The newest DebugLog file can change; a file that is read again
     // from its start would put every line in the text twice.
@@ -159,7 +183,7 @@ export function createConsoleReader(consoleFile, logsDir) {
     return {
         text,
         setupError() {
-            return setupErrorOf(text());
+            return setupErrorOf(text(), port);
         },
         verdict() {
             return verdictOf(text());
@@ -222,7 +246,7 @@ export function createServerRunner(cfg, host = process, launch = spawn, endTree 
 
             // New for every start: on a cache dir without an administrator, the server
             // would stop and ask for one.
-            const password = randomBytes(9).toString("base64url");
+            const password = newPassword();
             const args = [
                 ...JAVA_BEFORE,
                 ...cfg.javaArgs,
@@ -361,7 +385,7 @@ export function createServerRunner(cfg, host = process, launch = spawn, endTree 
             host.on("SIGTERM", onSigterm);
             host.on("exit", onHostExit);
 
-            const reader = createConsoleReader(consoleFile, logsDir);
+            const reader = createConsoleReader(consoleFile, logsDir, cfg.port);
             return {
                 pid: child.pid ?? null,
                 text: reader.text,

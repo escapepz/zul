@@ -109,7 +109,8 @@ const ZUL_LOG = "26-12-14_06-00-00_ZUL.txt";
 const ZUL_LINE = "[SERVER] [INFO] ZUL Framework initialized with sandbox settings\n";
 const PRINTS_LOG = "26-12-14_06-00-00_ZUL_Prints.txt";
 
-// The three console signals of a server that does not start, and their messages.
+// The four console signals of a server that does not start, and their messages. The last is
+// a port the server could not take: the line is that of the console of the spike.
 const SIGNALS = [
     [
         "LOG  : General      f:0 st:187,690,858> Error: unknown option '-nope'",
@@ -119,6 +120,12 @@ const SIGNALS = [
     [
         "ERROR: General      f:0 st:187,768,682> GameServer.main> Exception thrown",
         "the server threw in main (see server-console.txt)",
+    ],
+    [
+        "ERROR: General      f:0 st:187,790,832 at GameServer.startServer         > " +
+            "Connection Startup Failed. Code: 5",
+        "the server could not take its ports 16300 and 16301 (Connection Startup Failed): " +
+            "is another server running?",
     ],
 ];
 
@@ -150,7 +157,8 @@ function scenario(id, over = {}) {
 // - verdict: the word of a VERDICT line, at verdictMs.
 // - more: { at, line } for the console, { at, name, line } for a log.
 // - end: { at, code }: it ends by itself.
-// - onQuit: "ignore" keeps it alive after quit.
+// - onQuit: "ignore" keeps it alive after quit. quitCode: the code it ends with after quit
+//   (0).
 // - onKill: "survive" is a kill that failed and a server that stays alive; "failed" is a
 //   kill that failed and a server that ends by itself after all, with the code 3; "gone"
 //   makes it a process that was seen to end just before the kill.
@@ -161,7 +169,7 @@ class FakeServer {
         this.plan = plan;
         this.consoleFile = path.join(cfg.cacheDir, "server-console.txt");
         this.logsDir = path.join(cfg.cacheDir, "Logs");
-        this.reader = createConsoleReader(this.consoleFile, this.logsDir);
+        this.reader = createConsoleReader(this.consoleFile, this.logsDir, cfg.port);
         this.sends = [];
         this.kills = [];
         this.written = [];
@@ -246,7 +254,7 @@ class FakeServer {
     send(line) {
         this.sends.push({ line, at: performance.now() });
         if (this.ended || this.plan.onQuit === "ignore") return;
-        this.at(this.plan.quitMs, () => this.end(0));
+        this.at(this.plan.quitMs, () => this.end(this.plan.quitCode ?? 0));
     }
 
     // Says what happened, as the real runner does: killed, when taskkill ended it; ended,
@@ -293,6 +301,8 @@ const lastLine = (output) => linesOf(output).at(-1);
 // An output as the flow writes it: its lines, each with its line break.
 const report = (...lines) => `${lines.join("\n")}\n`;
 const artifactDir = (cfg, id) => path.join(cfg.artifactRoot, id);
+// The line that names the folder of the run: in the output of every run that left it.
+const artifactsLine = (cfg) => `artifacts: ${path.resolve(cfg.artifactRoot)}`;
 
 // The harmless Node child that takes the place of the server in the test of the kill: it
 // does nothing until something ends it.
@@ -351,7 +361,15 @@ test("a scenario that goes well: PASS, exit 0, quit after the settle, nothing ki
     const given = world(t);
     const run = await flow(t, given, { probe: plan() }, [scenario("probe")]);
     assert.equal(run.code, 0);
-    assert.equal(run.stdout, report(HEADER, "probe  PASS  ok  0  0  PASS", "GATE3 VERDICT: PASS"));
+    assert.equal(
+        run.stdout,
+        report(
+            HEADER,
+            "probe  PASS  ok  0  0  PASS",
+            "GATE3 VERDICT: PASS",
+            artifactsLine(given.cfg),
+        ),
+    );
     assert.deepEqual(run.stderr, "");
     assert.deepEqual(run.results, [
         {
@@ -396,6 +414,7 @@ test("a server that ends before any line of ZUL or of the test mod: a setup erro
     assert.deepEqual(linesOf(run.stdout), [
         HEADER,
         INCOMPLETE(0, 1, 1),
+        artifactsLine(given.cfg),
         `GATE3: scenario probe; artifacts: ${artifactDir(given.cfg, "probe")}`,
         "GATE3: the last 15 lines of the console:",
         ...noise.slice(-15),
@@ -429,8 +448,10 @@ test("the last console lines of a setup error are those of the console text, the
         [scenario("probe")],
     );
     assert.equal(run.code, 2);
-    // After the table and the verdict: the console file, then its copy in the DebugLog file.
-    assert.deepEqual(linesOf(run.stdout).slice(2, 8), [
+    // After the table, the verdict and the folder of the run: the console file, then its
+    // copy in the DebugLog file.
+    assert.deepEqual(linesOf(run.stdout).slice(2, 9), [
+        artifactsLine(given.cfg),
         `GATE3: scenario probe; artifacts: ${artifactDir(given.cfg, "probe")}`,
         "GATE3: the last 4 lines of the console:",
         ...NOISE,
@@ -491,7 +512,7 @@ test("no verdict within the timeout: the server is killed and the scenario fails
     assert.deepEqual(server.sends, []);
 });
 
-test("the three console signals of a server that does not start: a setup error each, with the last console lines", { timeout: 8000 }, async (t) => {
+test("the four console signals of a server that does not start: a setup error each, with the last console lines", { timeout: 8000 }, async (t) => {
     for (const [line, message] of SIGNALS) {
         const given = world(t);
         // The server stays alive after its signal, as the engine does.
@@ -499,9 +520,10 @@ test("the three console signals of a server that does not start: a setup error e
         const run = await flow(t, given, { probe: signal }, [scenario("probe")]);
         const lines = linesOf(run.stdout);
         assert.equal(run.code, 2, line);
-        assert.deepEqual(lines.slice(0, 3), [
+        assert.deepEqual(lines.slice(0, 4), [
             HEADER,
             INCOMPLETE(0, 1, 1),
+            artifactsLine(given.cfg),
             `GATE3: scenario probe; artifacts: ${artifactDir(given.cfg, "probe")}`,
         ]);
         assert.equal(lastLine(run.stdout), `GATE3 setup error: ${message}`);
@@ -609,9 +631,18 @@ test("a server that ends in the instant the settle line is seen is one that ende
 
 test("a server that ignores quit is killed: shown by default, a failure under --strict-exit", { timeout: 8000 }, async (t) => {
     const plans = { probe: plan({ onQuit: "ignore" }) };
-    const shown = await flow(t, world(t), plans, [scenario("probe")]);
+    const plain = world(t);
+    const shown = await flow(t, plain, plans, [scenario("probe")]);
     assert.equal(shown.code, 0);
-    assert.equal(shown.stdout, report(HEADER, "probe  PASS  ok  killed  0  PASS", "GATE3 VERDICT: PASS"));
+    assert.equal(
+        shown.stdout,
+        report(
+            HEADER,
+            "probe  PASS  ok  killed  0  PASS",
+            "GATE3 VERDICT: PASS",
+            artifactsLine(plain.cfg),
+        ),
+    );
     assert.deepEqual(shown.runner.servers[0].kills, [
         { reason: "no exit within 0.06 s after quit", outcome: "killed" },
     ]);
@@ -620,6 +651,7 @@ test("a server that ignores quit is killed: shown by default, a failure under --
     strict.cfg.strictExit = true;
     const failed = await flow(t, strict, plans, [scenario("probe")]);
     assert.equal(failed.code, 1);
+    // The code of the kill is not one the server chose: the kill is the failure, said once.
     assert.deepEqual(failed.results[0].failures, ["server was killed"]);
 });
 
@@ -628,28 +660,85 @@ test("a kill that was not issued, for a process seen to end just before, does no
     strict.cfg.strictExit = true;
     const run = await flow(t, strict, { probe: plan({ onQuit: "ignore", onKill: "gone" }) }, [scenario("probe")]);
     assert.equal(run.code, 0);
-    assert.equal(run.stdout, report(HEADER, "probe  PASS  ok  0  0  PASS", "GATE3 VERDICT: PASS"));
+    assert.equal(
+        run.stdout,
+        report(
+            HEADER,
+            "probe  PASS  ok  0  0  PASS",
+            "GATE3 VERDICT: PASS",
+            artifactsLine(strict.cfg),
+        ),
+    );
     assert.deepEqual(run.results[0].failures, []);
     assert.deepEqual(run.runner.servers[0].kills, [{ reason: "no exit within 0.06 s after quit", outcome: "ended" }]);
 });
 
 test("a kill that failed is not a kill in the row: the server shows the code it ended with", { timeout: 8000 }, async (t) => {
+    const plans = { probe: plan({ onQuit: "ignore", onKill: "failed" }) };
+    // By default the code is shown, and nothing else is said of it.
+    const plain = world(t);
+    const shown = await flow(t, plain, plans, [scenario("probe")]);
+    assert.equal(shown.code, 0, shown.stdout);
+    assert.equal(
+        shown.stdout,
+        report(
+            HEADER,
+            "probe  PASS  ok  3  0  PASS",
+            "GATE3 VERDICT: PASS",
+            artifactsLine(plain.cfg),
+        ),
+    );
+    assert.deepEqual(shown.results[0].failures, []);
+
+    // Under --strict-exit the code is judged, as after any quit. taskkill failed, and the
+    // server ended by itself a moment after: its own code in the row. The server was not
+    // killed, so the failure is the code and not "server was killed".
     const strict = world(t);
     strict.cfg.strictExit = true;
-    const run = await flow(
-        t,
-        strict,
-        { probe: plan({ onQuit: "ignore", onKill: "failed" }) },
-        [scenario("probe")],
+    const failed = await flow(t, strict, plans, [scenario("probe")]);
+    assert.equal(failed.code, 1, failed.stdout);
+    assert.equal(
+        failed.stdout,
+        report(
+            HEADER,
+            "probe  PASS  ok  3  0  FAIL",
+            "FAIL probe",
+            "    server exited with code 3 after quit",
+            "GATE3 VERDICT: FAIL (passed 0 of 1)",
+            artifactsLine(strict.cfg),
+        ),
     );
-    // taskkill failed, and the server ended by itself a moment after: its own code in the
-    // row, and nothing for --strict-exit to say.
-    assert.equal(run.code, 0, run.stdout);
-    assert.equal(run.stdout, report(HEADER, "probe  PASS  ok  3  0  PASS", "GATE3 VERDICT: PASS"));
-    assert.deepEqual(run.results[0].failures, []);
-    assert.deepEqual(run.runner.servers[0].kills, [
+    assert.deepEqual(failed.results[0].failures, ["server exited with code 3 after quit"]);
+    assert.deepEqual(failed.runner.servers[0].kills, [
         { reason: "no exit within 0.06 s after quit", outcome: "failed" },
     ]);
+});
+
+test("a server that exits with a code other than 0 after quit: shown by default, a failure under --strict-exit", { timeout: 8000 }, async (t) => {
+    const plans = { probe: plan({ quitCode: 3 }) };
+    const plain = world(t);
+    const shown = await flow(t, plain, plans, [scenario("probe")]);
+    assert.equal(shown.code, 0);
+    assert.equal(
+        shown.stdout,
+        report(
+            HEADER,
+            "probe  PASS  ok  3  0  PASS",
+            "GATE3 VERDICT: PASS",
+            artifactsLine(plain.cfg),
+        ),
+    );
+    assert.deepEqual(shown.results[0].failures, []);
+    assert.deepEqual(shown.runner.servers[0].sends.map((entry) => entry.line), ["quit"]);
+    assert.deepEqual(shown.runner.servers[0].kills, []);
+
+    const strict = world(t);
+    strict.cfg.strictExit = true;
+    const failed = await flow(t, strict, plans, [scenario("probe")]);
+    assert.equal(failed.code, 1, failed.stdout);
+    assert.ok(failed.stdout.includes("\nprobe  PASS  ok  3  0  FAIL\n"), failed.stdout);
+    assert.deepEqual(failed.results[0].failures, ["server exited with code 3 after quit"]);
+    assert.deepEqual(failed.runner.servers[0].kills, []);
 });
 
 test("a server that survives its kill stops the run: a setup error that shows the last console lines", { timeout: 8000 }, async (t) => {
@@ -664,9 +753,10 @@ test("a server that survives its kill stops the run: a setup error that shows th
     const message = "the server did not end after the kill (pid 4242); the run stops here";
     assert.equal(run.code, 2);
     const lines = linesOf(run.stdout);
-    assert.deepEqual(lines.slice(0, 3), [
+    assert.deepEqual(lines.slice(0, 4), [
         HEADER,
         INCOMPLETE(0, 2, 2),
+        artifactsLine(given.cfg),
         `GATE3: scenario probe; artifacts: ${artifactDir(given.cfg, "probe")}`,
     ]);
     assert.ok(lines.includes(MOD_LINE) && lines.includes(LUA + RAW), run.stdout);
@@ -742,15 +832,24 @@ test("a relative artifactRoot gets its result.json like an absolute one", { time
 });
 
 test("a scenario without a verdict: step 3 ends on SERVER STARTED; without the line, the timeout", { timeout: 8000 }, async (t) => {
+    const given = world(t);
     const run = await flow(
         t,
-        world(t),
+        given,
         { probe: plan({ verdict: null, more: [{ at: 15, line: STARTED }] }) },
         [scenario("probe", { verdict: false })],
         { ...FAST, VERDICT_TIMEOUT_MS: 1500 },
     );
     assert.equal(run.code, 0);
-    assert.equal(run.stdout, report(HEADER, "probe  none  ok  0  0  PASS", "GATE3 VERDICT: PASS"));
+    assert.equal(
+        run.stdout,
+        report(
+            HEADER,
+            "probe  none  ok  0  0  PASS",
+            "GATE3 VERDICT: PASS",
+            artifactsLine(given.cfg),
+        ),
+    );
     const [server] = run.runner.servers;
     assert.deepEqual(server.sends.map((entry) => entry.line), ["quit"]);
     // Long before the timeout, and the settle came first.
@@ -870,13 +969,14 @@ test("a start that throws at once is a server that did not start: the table, the
     assert.deepEqual(linesOf(run.stdout), [
         HEADER,
         INCOMPLETE(0, 2, 2),
+        artifactsLine(given.cfg),
         `GATE3: scenario probe; artifacts: ${artifactDir(given.cfg, "probe")}`,
         "GATE3: the server wrote nothing to the console",
         `GATE3 setup error: ${message}`,
     ]);
     assert.deepEqual(run.results, []);
     assert.equal(run.setupError, message);
-    // The folder of the run stays, as for the four signals: the details name it. Nothing was
+    // The folder of the run stays, as for the other signals: the details name it. Nothing was
     // opened in it for a server that never was: no java-output.log.
     assert.deepEqual(fs.readdirSync(given.cfg.artifactRoot).sort(), ["probe", "result.json"]);
     assert.deepEqual(fs.readdirSync(artifactDir(given.cfg, "probe")), []);
@@ -899,8 +999,84 @@ test("a run that provision refuses before the first start: the table, the verdic
         ),
     );
     assert.deepEqual(runner.servers, []);
-    // Nothing ran, so nothing stays: the folder of the run is gone.
+    // Nothing ran, so nothing stays: the folder of the run is gone, and no line names one.
     assert.equal(fs.existsSync(given.cfg.artifactRoot), false);
+    assert.equal(out.text.includes("artifacts: "), false);
+});
+
+test("result.json holds the version of the game, from the console of the first scenario; null without the line", { timeout: 8000 }, async (t) => {
+    // The second line of the console of every start of the real runs, with its build.
+    const REAL =
+        "LOG  : General      f:0 st:103,833,513> version=42.23.0 bda9fe80f6 " +
+        "integrity=pending demo=false";
+    // A line of Lua that prints version= is not the version of the game.
+    const luaVersion = `${LUA}[ZUL_TEST] PASS C02 version=2.0.0`;
+    const withVersion = (version) => [
+        REAL.replace("42.23.0", version),
+        ...NOISE.slice(1),
+        MOD_LINE,
+        LUA + RAW,
+    ];
+
+    // 1. The first scenario that ran says which game it was; a later one does not change it.
+    const two = world(t);
+    const run = await flow(
+        t,
+        two,
+        {
+            first: plan({ console: [...withVersion("42.23.0"), luaVersion] }),
+            second: plan({ console: withVersion("42.99.0") }),
+        },
+        [scenario("first"), scenario("second")],
+    );
+    assert.equal(run.code, 0, run.stdout);
+    assert.equal(run.gameVersion, "42.23.0");
+    // The order of the keys in the file: next to results.
+    const written = fs.readFileSync(path.join(two.cfg.artifactRoot, "result.json"), "utf8");
+    assert.ok(written.includes('\n  "gameVersion": "42.23.0",\n  "results": ['), written);
+
+    // 2. No line of the engine in the first scenario: null, and not the version of the suite.
+    const none = world(t);
+    const silent = await flow(
+        t,
+        none,
+        {
+            first: plan({ console: [...NOISE.slice(1), MOD_LINE, luaVersion, LUA + RAW] }),
+            second: plan({ console: withVersion("42.23.0") }),
+        },
+        [scenario("first"), scenario("second")],
+    );
+    assert.equal(silent.gameVersion, null);
+
+    // 3. The console of a scenario that did not start is collected: its version is kept,
+    //    with the message of the setup error.
+    const stopped = world(t);
+    const [line] = SIGNALS[0];
+    const failed = await flow(
+        t,
+        stopped,
+        {
+            probe: plan({ verdict: null, console: withVersion("42.22.2"), more: [{ at: 15, line }] }),
+        },
+        [scenario("probe")],
+    );
+    assert.equal(failed.code, 2);
+    assert.equal(failed.gameVersion, "42.22.2");
+    assert.equal(failed.setupError, SIGNALS[0][1]);
+
+    // 4. A start that threw left no console: null.
+    const thrownWorld = world(t);
+    const thrown = await flow(
+        t,
+        thrownWorld,
+        {},
+        [scenario("probe")],
+        FAST,
+        createServerRunner(thrownWorld.cfg, fakeHost(), () => {
+            throw new TypeError("an option that Node refuses");
+        }),
+    );
+    assert.equal(thrown.gameVersion, null);
 });
 
 test("no server left behind, and the kill on this platform: a harmless Node child of the test in the place of the server", { timeout: 40000 }, async (t) => {

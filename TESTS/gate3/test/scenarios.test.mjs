@@ -229,13 +229,14 @@ test("the files the flow writes for a scenario name its mods and its four values
         const text = sandboxText(scenario.sandbox);
         if (scenario.sandbox === undefined) {
             // No values: the ZUL block is empty. What ZUL 1 then finds in SandboxVars.ZUL is
-            // the engine's doing. Read in the source of game 42.22.2, and not seen at run time
-            // before the first run of v1-only: the server calls SandboxOptions.instance.toLua()
-            // after it loads <server>_SandboxVars.lua (GameServer.java:1489-1502); toLua writes
-            // every registered option into SandboxVars (SandboxOptions.java:283-289); an option
-            // takes a value from the file only when the key is there and keeps its default
-            // otherwise (fromTable, SandboxOptions.java:1417-1430); and toTable creates the
-            // group when it is absent (SandboxOptions.java:1433-1439).
+            // the engine's doing. Read in the source of game 42.23.0 on 2026-12-20, and not
+            // seen at run time before the first run of v1-only: the server calls
+            // SandboxOptions.instance.toLua() after it loads <server>_SandboxVars.lua
+            // (GameServer.java:1489-1502); toLua writes every registered option into
+            // SandboxVars (SandboxOptions.java:283-289); an option takes a value from the
+            // file only when the key is there and keeps its default otherwise (fromTable,
+            // SandboxOptions.java:1417-1430); and toTable creates the group when it is
+            // absent (SandboxOptions.java:1433-1439).
             assert.deepEqual(
                 text.split("\n").map((line) => line.trim()).filter((line) => line !== ""),
                 ["SandboxVars = {", "ZUL = {", "},", "}"],

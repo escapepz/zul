@@ -2,7 +2,8 @@
 // Workshop item. This file holds the command line, --list, --check and the flow of a run
 // (spec 7.5, steps 8 to 12). A SetupError prints one line and exits with 2. When a server
 // was started, the lines before it name the scenario, the folder of its artifacts and the
-// last lines of the console.
+// last lines of the console. A run that leaves its folder names it in one line, `artifacts:`,
+// after the verdict line.
 //
 // runScenario and runAll are exported for a script that exercises the flow with a runner of
 // its own: the flow knows the server only through the run that runner.start gives back.
@@ -53,6 +54,15 @@ const NOT_STARTED_CAUSE = "the usual cause is Steam mode without the Steam clien
 // The lines of the console that the output of a setup error shows (spec 7.5: the harness
 // "prints the last lines of the console").
 const CONSOLE_TAIL_LINES = 15;
+
+// The version of the game, as the engine prints it behind the header of its General logger:
+// `LOG  : General      f:0 st:103,833,513> version=42.23.0 <build> integrity=pending ...`.
+// The first such line of the text. A line of Lua that prints `version=` has something else
+// behind the header, so it does not match.
+const GAME_VERSION = /st:[\d,]+> version=(\S+)/;
+
+// The line that names the folder of a run, when it left one.
+const ARTIFACTS = "artifacts: ";
 
 // The first line of the table (spec 7.10): the columns of a result.
 const HEADER = "scenario  Lua verdict  files  exit  seconds  result";
@@ -217,6 +227,17 @@ function readText(file) {
     }
 }
 
+// The version of the game of the run: from the console of the first scenario, the game
+// that ran every scenario. Null when no console of that scenario was collected, or when it
+// holds no version line.
+function gameVersionOfRun(cfg, selected) {
+    const [first] = selected;
+    if (first === undefined) return null;
+    const consoleText = readText(path.resolve(cfg.artifactRoot, first.id, "server-console.txt"));
+    const match = GAME_VERSION.exec(consoleText);
+    return match === null ? null : match[1];
+}
+
 // Whether the settle line of the scenario has reached the place the scenario expects it: a
 // file of Logs/ whose name ends with the suffix, or the console text.
 function settleFound(settle, run, logsDir) {
@@ -347,6 +368,12 @@ async function runStarted(ctx) {
                     `no exit within ${timings.EXIT_TIMEOUT_MS / 1000} s after quit`,
                 );
             }
+            // The code the server ended with is its own when the harness did not kill it. A
+            // server that quits well ends with 0; under --strict-exit any other code fails
+            // the scenario, as a kill does.
+            if (cfg.strictExit && !forced && watch.exitInfo.code !== 0) {
+                failures.push(`server exited with code ${watch.exitInfo.code} after quit`);
+            }
         } else {
             const { seconds, code } = watch.exitInfo;
             failures.push(`server ended on its own after ${seconds} s with code ${code}, before quit`);
@@ -377,7 +404,9 @@ function setupDetails(ctx) {
     try {
         // A start that threw has no run: the console is read from its files.
         const text =
-            run === null ? createConsoleReader(consoleFile, logsDir).text() : run.text();
+            run === null
+                ? createConsoleReader(consoleFile, logsDir, ctx.cfg.port).text()
+                : run.text();
         const lines = text.split("\n").map((line) => line.replace(/\r$/, ""));
         if (lines.at(-1) === "") lines.pop();
         tail = lines.slice(-CONSOLE_TAIL_LINES);
@@ -465,7 +494,7 @@ export async function runScenario(cfg, scenario, runner, timings) {
     fs.mkdirSync(artifactDir, { recursive: true });
 
     // 2. The server. The start is inside the try as well: a start that throws at once is a
-    // server that did not start, and gets the lines of the four signals.
+    // server that did not start, and gets the lines of the signals.
     let run = null;
     let watch = null;
     const ctx = { cfg, scenario, run, watch, consoleFile, logsDir, artifactDir, timings };
@@ -490,6 +519,11 @@ export async function runScenario(cfg, scenario, runner, timings) {
  * folder of the run, the report and the exit code (spec 7.8 and 7.10). A SetupError ends
  * the run: the scenarios that ran are reported, the verdict is INCOMPLETE, and the exit
  * code is 2.
+ *
+ * result.json holds `gameVersion`, the version of the game from the console of the first
+ * scenario, or null when no line was found; `results`, the rows; and `setupError`, the
+ * message, when a setup error stopped the run. After the verdict line the report names the
+ * folder of the run in one line, `artifacts: <folder>`, when the run left one.
  * @param {object} cfg the configuration of the run, with artifactRoot
  * @param {object[]} selected the scenarios to run
  * @param {{ start(scenario: object): object }} runner
@@ -514,9 +548,11 @@ export async function runAll(cfg, selected, runner, timings, out = process.stdou
 
     // result.json goes into the folder of this run, the one this process made before the
     // first start of a server. A run that never came that far leaves nothing, and a folder
-    // of another run is not written in.
-    if (runFolders.has(path.resolve(cfg.artifactRoot))) {
-        const summary = { results };
+    // of another run is not written in, or named.
+    const hasFolder = runFolders.has(path.resolve(cfg.artifactRoot));
+    if (hasFolder) {
+        // The version first: a line a reader sees before the rows.
+        const summary = { gameVersion: gameVersionOfRun(cfg, selected), results };
         if (setupError !== null) summary.setupError = setupError.message;
         fs.writeFileSync(
             path.join(cfg.artifactRoot, "result.json"),
@@ -532,6 +568,9 @@ export async function runAll(cfg, selected, runner, timings, out = process.stdou
             setupError === null ? null : { total: selected.length, why: "stopped on a setup error" },
         ),
     );
+    // The folder of the run after the verdict line, and before the lines of a setup error:
+    // so that nobody has to look for the newest folder.
+    if (hasFolder) out.write(`${ARTIFACTS}${path.resolve(cfg.artifactRoot)}\n`);
     if (setupError !== null) printSetupError(setupError, out);
     return exitCode(results, setupError);
 }

@@ -31,7 +31,8 @@ The scenarios are in `lib/scenarios.mjs`, the judge in `lib/assert.mjs`, the flo
 - **The game install**, the folder that holds `projectzomboid.jar` and `jre64/`. `zul2`
   declares `versionMin=42.22.0` (`zul2/42/mod.info`): an older game does not load it. A
   scenario where nothing prints a verdict waits the whole 300 seconds and fails with
-  `no verdict within 300 s`. `--check` does not tell the version of the game.
+  `no verdict within 300 s`. `--check` does not tell the version of the game; a run writes
+  it into `result.json`, as `gameVersion`.
 - **A pzstudio build**: `pnpm build`. A run takes `zul` and `zul2` from the built item in the
   output dir of pzstudio, and it refuses a build whose `zul2` differs from the source tree in
   `42/media` or `common/media` (`GATE3 setup error: stale build: ...`, exit code 2). Build once
@@ -65,8 +66,10 @@ local file, then the default.
 | `port` | `--port <n>` | `PZ_GATE3_PORT` | The Steam port of the test server, 1024 to 65534. The game port is one higher | `16300` |
 
 The ports are not those of the game (16261 and 16262), so a server of your own can keep
-running. The server is `zul_gate3`; its administrator is `admin`, with a password that the
-harness makes anew for every start. The server gets `-Xms512m -Xmx3072m`.
+running. When another process has one of them all the same, the server writes
+`Connection Startup Failed` and stays alive: the harness ends it, and the run stops with a
+setup error (below). The server is `zul_gate3`; its administrator is `admin`, with a password
+that the harness makes anew for every start. The server gets `-Xms512m -Xmx3072m`.
 
 ## How to run
 
@@ -95,7 +98,8 @@ The flags combine with each other and with the ids.
   is missing and puts the marker `.gate3-home` in it when the marker is missing.
 - `--strict-exit`. By default a server that the harness had to end with taskkill is only
   shown: `killed` in the column `exit`. With the flag that scenario fails, with
-  `server was killed`.
+  `server was killed`. With the flag a server that ended by itself after `quit`, with a code
+  other than 0, fails too, with `server exited with code <c> after quit`.
 - An id that is not in the table ends the run at once with
   `GATE3 setup error: unknown scenario: <id>`, exit code 2.
 
@@ -172,8 +176,11 @@ can show `PASS` and `ok` and fail all the same: on more than one VERDICT or SUMM
 on the RAW line. A server that had to be ended by the harness after it ignored `quit` is shown
 as `killed` and fails its scenario only under `--strict-exit`.
 
-The artifacts of a run are in `.tmp/gate3/<run-id>/`: `result.json`, which holds the rows with
-their failures, and one folder per scenario with:
+The artifacts of a run are in `.tmp/gate3/<run-id>/`: `result.json`, which holds
+`gameVersion`, the version of the game as the console of the first scenario prints it
+(`null` when no such line was found); `results`, the rows with their failures; and
+`setupError`, the message, when a setup error stopped the run. Then one folder per scenario,
+with:
 
 - `server-console.txt`, the console of the server. The lines `[ZUL_TEST] FAIL <id> <detail>`
   say which check of the suite failed; `[ZUL_TEST] RAW ...` says which sandbox values the suite
@@ -185,30 +192,37 @@ their failures, and one folder per scenario with:
   and why, the exit.
 
 `<run-id>` is the local time at the start of the run, as
-`<year><month><day>-<hour><minute><second>`, for example `20261214-052920`. The run does not
-say which folder it used: take the newest of the folders so named in `.tmp/gate3/`.
+`<year><month><day>-<hour><minute><second>`, for example `20261214-052920`. A run that leaves
+a folder says which one, in one line after its verdict line and before the lines of a setup
+error, when there are any:
+
+```
+artifacts: <repo>/.tmp/gate3/<run-id>
+```
 
 Not every run leaves a folder. A run that provision refuses in its first scenario removes the
 folder it had made, and a configuration error or an unknown id makes none. The newest folder
 is then the one of an earlier run: the time in its name is the start of that run, not of the
-one you are reading. What the run printed says that it left none: the error line alone,
-without the table, for the configuration and the unknown id; the first line, the verdict line
-and the error line, without a line that names a folder, for the refusal of provision. A run
-that came as far as a start of the server leaves its folder. Only the lines of a setup error
-name a folder (`artifacts:` below).
+one you are reading. No line `artifacts:` was printed then. What the run printed says that it
+left none: the error line alone, without the table, for the configuration and the unknown id;
+the first line, the verdict line and the error line, without a line `artifacts:`, for the
+refusal of provision. A run that came as far as a start of the server leaves its folder and
+prints the line. The lines of a setup error name the folder of the scenario too, as
+`GATE3: scenario <id>; artifacts: <repo>/.tmp/gate3/<run-id>/<id>` (below).
 
 What else a failure can say:
 
 - **A server that does not start** is a setup error, not a failed scenario. The harness ends
   the process, when there is one, and stops the run: the verdict is `INCOMPLETE`, the exit
   code is 2, and the scenarios after it do not run. The table comes first, its first line even
-  when nothing ran, then the verdict line, then the lines of the scenario when its start was
-  reached (its folder of artifacts, the last 15 lines of its console), then the line of the
-  error:
+  when nothing ran, then the verdict line, then the line that names the folder of the run when
+  it left one, then the lines of the scenario when its start was reached (its folder of
+  artifacts, the last 15 lines of its console), then the line of the error:
 
   ```
   scenario  Lua verdict  files  exit  seconds  result
   GATE3 VERDICT: INCOMPLETE (passed <n> of <m>; <k> not run: stopped on a setup error)
+  artifacts: <repo>/.tmp/gate3/<run-id>
   GATE3: scenario <id>; artifacts: <repo>/.tmp/gate3/<run-id>/<id>
   GATE3: the last 15 lines of the console:
   ...
@@ -230,9 +244,10 @@ What else a failure can say:
   The table and the verdict `INCOMPLETE` are for what stops the run inside `runAll`. What
   provision refuses in the first scenario (a stale build, a mod folder that is missing, a
   cache dir that is not empty and has no marker) ends it before the start of the server: the
-  first line, the verdict line, then the line of the error, without the lines of the scenario.
+  first line, the verdict line, then the line of the error, without the lines of the scenario
+  and without the line `artifacts:`, since the folder of the run is gone.
 
-  Five things end a run this way:
+  Six things end a run this way:
 
   - The console line `unknown option`:
     `the server rejected an option (see server-console.txt)`.
@@ -241,6 +256,17 @@ What else a failure can say:
   - The console line `GameServer.main> Exception thrown`:
     `the server threw in main (see server-console.txt)`. The process stays alive after it,
     and the harness ends it.
+  - The console line `Connection Startup Failed`: the server could not take one of its ports,
+    because another server has it or two runs are going at once. The message names the two
+    ports of the run and what to check:
+
+  ```
+  the server could not take its ports <port> and <game port> (Connection Startup Failed): is another server running?
+  ```
+
+    The process stays alive after it, and the harness ends it. The wording of the console is
+    that of one start of the spike, not of a run on a real machine; the substring alone is
+    matched.
   - A process that ends before any line of ZUL or of the test mod is in the console text.
     The message names the seconds and the code of the end, and says that the usual cause is
     Steam mode without the Steam client.
@@ -259,16 +285,23 @@ What else a failure can say:
 A server that does not end on `quit` within 60 seconds is ended by the harness. That is not a
 failure by default: the row shows `killed` in the column `exit`, or the code the server ended
 with when taskkill failed and it ended by itself after all, and `java-output.log` holds
-`[gate3] kill: no exit within 60 s after quit`. Under `--strict-exit` the scenario fails, with
-`server was killed`.
+`[gate3] kill: no exit within 60 s after quit`. Under `--strict-exit` a server that was killed
+fails its scenario, with `server was killed`.
+
+The code a server ends with after `quit` is its own when the harness did not kill it: a server
+that quits well ends with 0. By default any code is only shown, in the column `exit`. Under
+`--strict-exit` a code other than 0 fails the scenario, with
+`server exited with code <c> after quit`, whether the server answered `quit` or ended by
+itself after a taskkill that failed. The code of a kill is not judged: a server that was
+killed has `server was killed`, and nothing more.
 
 ## The exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | Every scenario passed |
-| 1 | At least one scenario failed: its verdict, an expectation on its console or its files, no verdict in time, or a server that ended by itself. Under `--strict-exit`, also a server that the harness ended with taskkill |
-| 2 | A setup error: the configuration, the game files, a stale build, a server that did not start or could not be ended. The run stops there. When a scenario was reached, the scenarios that ran are reported and the verdict is `INCOMPLETE` |
+| 1 | At least one scenario failed: its verdict, an expectation on its console or its files, no verdict in time, or a server that ended by itself. Under `--strict-exit`, also a server that the harness ended with taskkill, or that ended by itself after `quit` with a code other than 0 |
+| 2 | A setup error: the configuration, the game files, a stale build, a server that did not start (a port it could not take, among others) or could not be ended. The run stops there. When a scenario was reached, the scenarios that ran are reported and the verdict is `INCOMPLETE`. The code is 2 as well when a scenario failed before the setup error stopped the run: the exit code alone then says "setup error", and a script that reads only the code does not see that a scenario failed. The verdict line says it (`passed <n> of <m>`), with the `FAIL` blocks |
 | 130 | The run was interrupted, by Ctrl+C or by a termination signal. The harness ends its server first when it can, and says what came of it on the error stream: `GATE3: SIGINT: killed the server of <scenario> (pid <n>)`, or `GATE3: SIGINT: could not end the server of <scenario> (pid <n>); it may still be alive (taskkill: <why>)`, or `GATE3: SIGINT: no server was running`. Then it ends |
 
 The harness ends its server whenever it can, and says so when it could not. A kill that

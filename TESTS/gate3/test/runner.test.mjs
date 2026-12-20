@@ -5,7 +5,13 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createConsoleReader, createServerRunner, serverArgs, setupErrorOf } from "../lib/runner.mjs";
+import {
+    createConsoleReader,
+    createServerRunner,
+    newPassword,
+    serverArgs,
+    setupErrorOf,
+} from "../lib/runner.mjs";
 
 // The runner of the dedicated server, without a server: what it reads, the arguments it
 // starts the server with, and what it does when the harness is interrupted. The one test
@@ -95,7 +101,9 @@ const NOISE = [
 const DEBUG_LOG =
     `[14-12-26 05:29:23.001] ${GENERAL}768,682> AdvancedAnimator$1.visitFileFailed> Exception thrown.\r\n`;
 
-// The three console signals, behind the header of the engine, and their messages.
+// The four console signals, behind the header of the engine, and their messages for the
+// port 16300. The line of the port signal is that of the console of the spike: only the
+// substring `Connection Startup Failed` is matched.
 const SIGNALS = [
     [
         `${GENERAL}690,858> Error: unknown option '-nope'`,
@@ -106,7 +114,17 @@ const SIGNALS = [
         `ERROR: General      f:0 st:187,768,682> GameServer.main> Exception thrown`,
         "the server threw in main (see server-console.txt)",
     ],
+    [
+        `ERROR: General      f:0 st:187,790,832 at GameServer.startServer         > ` +
+            "Connection Startup Failed. Code: 5",
+        "the server could not take its ports 16300 and 16301 (Connection Startup Failed): " +
+            "is another server running?",
+    ],
 ];
+
+// The port of the configuration of the tests: the message of the port signal names it, and
+// the game port after it.
+const PORT = 16300;
 
 // A Node child of the test that ends by itself, 150 ms after its start, with the code 3.
 // It takes the place of the server in the runner, through the third parameter of
@@ -199,30 +217,55 @@ test("serverArgs: eleven tokens, an equals sign on -cachedir only, two different
     assert.deepEqual(other.slice(3, 7), ["-port", "20000", "-udpport", "20001"]);
 });
 
+test("the administrator password of a start: sixteen hex characters, a new one every time", () => {
+    const first = newPassword();
+    assert.match(first, /^[0-9a-f]{16}$/);
+    // Hex has no dash: the value can never be taken for an option in the arguments.
+    assert.equal(first.startsWith("-"), false);
+    // 64 bits: two draws are not the same password.
+    assert.notEqual(first, newPassword());
+});
+
 test("setupErrorOf: the noise of a clean start holds no signal, its Exception thrown lines neither", () => {
-    assert.equal(setupErrorOf(NOISE), null);
-    assert.equal(setupErrorOf(NOISE + "\r\n" + DEBUG_LOG), null);
+    assert.equal(setupErrorOf(NOISE, PORT), null);
+    assert.equal(setupErrorOf(NOISE + "\r\n" + DEBUG_LOG, PORT), null);
     // What makes the noise dangerous is in it.
     assert.match(NOISE, /^ERROR: /m);
     assert.match(NOISE, /Exception thrown\r\n/);
     assert.match(NOISE, /GameServer\.main\(GameServer\.java:816\)/);
+    // The port signal is a substring: no line of a clean start holds it.
+    assert.equal(NOISE.includes("Connection Startup Failed"), false);
 });
 
-test("setupErrorOf: each of the three signals behind the header of the engine, in both files", () => {
+test("setupErrorOf: each of the four signals behind the header of the engine, in both files", () => {
     for (const [line, message] of SIGNALS) {
-        assert.equal(setupErrorOf(NOISE + "\r\n" + line), message, line);
-        assert.equal(setupErrorOf(line), message, line);
+        assert.equal(setupErrorOf(NOISE + "\r\n" + line, PORT), message, line);
+        assert.equal(setupErrorOf(line, PORT), message, line);
         // The DebugLog file repeats the line, with a timestamp and a period.
         const copy = `[14-12-26 05:29:23.001] ${line}.`;
-        assert.equal(setupErrorOf(copy), message, copy);
+        assert.equal(setupErrorOf(copy, PORT), message, copy);
     }
+});
+
+test("setupErrorOf: the message of the port signal names the two ports of the run", () => {
+    const [line] = SIGNALS[3];
+    assert.equal(
+        setupErrorOf(line, 20000),
+        "the server could not take its ports 20000 and 20001 (Connection Startup Failed): " +
+            "is another server running?",
+    );
+    // The substring alone is the signal: the console of the spike is not on disk any more,
+    // so the logger and the code are not matched.
+    assert.equal(setupErrorOf("Connection Startup Failed", PORT), SIGNALS[3][1]);
 });
 
 test("setupErrorOf: the first signal in the order of the brief wins", () => {
     const lines = SIGNALS.map(([line]) => line).join("\r\n");
     const lastTwo = SIGNALS.slice(1).map(([line]) => line).join("\r\n");
-    assert.equal(setupErrorOf(NOISE + "\r\n" + lines), SIGNALS[0][1]);
-    assert.equal(setupErrorOf(NOISE + "\r\n" + lastTwo), SIGNALS[1][1]);
+    assert.equal(setupErrorOf(NOISE + "\r\n" + lines, PORT), SIGNALS[0][1]);
+    assert.equal(setupErrorOf(NOISE + "\r\n" + lastTwo, PORT), SIGNALS[1][1]);
+    // The last one alone.
+    assert.equal(setupErrorOf(SIGNALS[3][0], PORT), SIGNALS[3][1]);
 });
 
 test("setupErrorOf: the third signal is anchored on GameServer.main>, on one line", () => {
