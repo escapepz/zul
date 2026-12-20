@@ -13,6 +13,9 @@ TESTS/vendor/
 .template-language
 TESTS/gate3/local.config.json
 
+# run log of the development workflows (AGENTS.md): local, never committed
+.agents/runs.jsonl
+
 luac.out
 
 # luarocks build files
