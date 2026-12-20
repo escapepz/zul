@@ -216,6 +216,46 @@ describe("zul print hook", function()
             expect(#_pz_logs).toBe(1)
             expect(_pz_logs[1].message).toBe("probed")
         end)
+
+        it("does not format a print the gate drops when Per Mod cannot attribute", function()
+            local calls = 0
+            local function counted()
+                calls = calls + 1
+                return "probed"
+            end
+            local probe = setmetatable({}, { __tostring = counted })
+            setSandbox("permod", 40)
+
+            -- before the probe ran
+            print(probe)
+            expect(calls).toBe(0)
+
+            -- the probe failed on the map leg: the callframe leg holds
+            armAttribution()
+            __zul_files.readers = {}
+            Events.OnGameBoot._fire()
+            print(probe)
+            expect(calls).toBe(0)
+
+            -- the probe failed on the callframe leg: the map leg holds
+            __zul_files.readers["zul2|media/lua/shared/zul2/zul.lua"] = { zulFakeReader = true }
+            __zul_frames.stack = {}
+            __zul_frames.top = 0
+            Events.OnGameBoot._fire()
+            print(probe)
+            expect(calls).toBe(0)
+
+            -- the attribution broke in the session: Per Mod is the unified path from then on.
+            -- The walk runs only under an open gate, so the latch is taken with one.
+            armAttribution()
+            ZUL.sandboxOptions.globalLogLevel = nil
+            __zul_frames.top = 1
+            __zul_frames.stack = { [0] = { filename = "media/lua/client/mymod/init.lua" } }
+            print("no hook frame under this print")
+            setSandbox("permod", 40)
+            print(probe)
+            expect(calls).toBe(0)
+        end)
     end)
 
     describe("permod attribution", function()

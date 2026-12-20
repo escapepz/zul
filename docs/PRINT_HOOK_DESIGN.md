@@ -223,6 +223,9 @@ A fresh builder (general-purpose subagent) reads the doc + AGENTS.md + zul.lua/z
   attribute → passthrough → gate, keeping the first constraint unchanged. Consequence: PerMod mode when the lever
   is raised, a print blocked by the gate still pays the walk cost (cheap: cap 12 examined frames, cache
   basename) — no buffer, no writeLog.
-- **Round P (2026-12-20):** in Unified mode the gate runs before the line is built (the early
-  return after the off check in `hookedPrint`); a print under a closed gate costs no `tostring` and
-  makes no string. Per Mod with attribution keeps the order above.
+- **Round P (2026-12-20):** the gate runs before the line is built everywhere except Per Mod
+  with a usable attribution (the early return after the off check in `hookedPrint`, on one
+  decision: the mode, both legs of the probe, the latch not taken); a print under a closed gate
+  costs no `tostring` and makes no string. Per Mod with a usable attribution keeps the order
+  above; without one — before the probe, after a leg of it failed, once `attributionBroken` is
+  latched — it is the unified path.
