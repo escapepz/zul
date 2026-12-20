@@ -35,8 +35,10 @@ The scenarios are in `lib/scenarios.mjs`, the judge in `lib/assert.mjs`, the flo
   it into `result.json`, as `gameVersion`.
 - **A pzstudio build**: `pnpm build`. A run takes `zul` and `zul2` from the built item in the
   output dir of pzstudio, and it refuses a build whose `zul2` differs from the source tree in
-  `42/media` or `common/media` (`GATE3 setup error: stale build: ...`, exit code 2). Build once
-  more after a change to `zul2`, or run with `--from-source`.
+  `42/media` or `common/media`: a file that the build lacks or has with other bytes, or a file
+  that the build has and the tree does not, as a build that did not clean first keeps a file
+  that was deleted from the tree (`GATE3 setup error: stale build: ...`, exit code 2). Build
+  once more after a change to `zul2`, or run with `--from-source`.
 - **Node**, and nothing else: the harness uses Node built-ins only. It was written and run on
   Node 26; `package.json` names no version, and no older one was tried. The newest APIs it
   uses are `Object.hasOwn` and `fs.cpSync` in the modules (Node 16.9), and `t.mock.method` of
@@ -95,7 +97,8 @@ The flags combine with each other and with the ids.
 - `--list` needs no configuration. `--check` prints one line per prerequisite and ends with
   `GATE3 check: OK`. What a run would refuse ends it with `GATE3 setup error: ...` and exit
   code 2. It starts nothing. It writes nothing but the cache dir: it makes `cacheDir` when it
-  is missing and puts the marker `.gate3-home` in it when the marker is missing.
+  is missing and puts the marker `.gate3-home` in it when the marker is missing. A `cacheDir`
+  that is a symbolic link or a junction is refused as in a run, before the marker is written.
 - `--strict-exit`. By default a server that the harness had to end with taskkill is only
   shown: `killed` in the column `exit`. With the flag that scenario fails, with
   `server was killed`. With the flag a server that ended by itself after `quit`, with a code
@@ -243,7 +246,8 @@ What else a failure can say:
 
   The table and the verdict `INCOMPLETE` are for what stops the run inside `runAll`. What
   provision refuses in the first scenario (a stale build, a mod folder that is missing, a
-  cache dir that is not empty and has no marker) ends it before the start of the server: the
+  cache dir that is not empty and has no marker, a cache dir that is a symbolic link or a
+  junction) ends it before the start of the server: the
   first line, the verdict line, then the line of the error, without the lines of the scenario
   and without the line `artifacts:`, since the folder of the run is gone.
 

@@ -133,7 +133,10 @@ function sameBytes(source, built) {
 }
 
 /**
- * The files of the source tree that the built copy does not have, or has with other bytes.
+ * The files that make the built copy differ from the source tree: a file of the tree that
+ * the build does not have or has with other bytes, and a file of the build that the tree
+ * does not have. The second kind is left by a build that did not clean first, and a run
+ * would test it.
  * @returns {string[]} relative paths with slashes, sorted
  */
 export function changedFiles(sourceDir, builtDir) {
@@ -142,14 +145,38 @@ export function changedFiles(sourceDir, builtDir) {
     const changed = files.filter((relative) => {
         return !sameBytes(path.join(sourceDir, relative), path.join(builtDir, relative));
     });
+    // A build folder that is not there, or is not a folder, has no file of its own: the
+    // files above already say that the build is stale.
+    const built = [];
+    if (fs.existsSync(builtDir) && fs.statSync(builtDir).isDirectory()) {
+        listFiles(builtDir, "", built);
+    }
+    const inTree = new Set(files);
+    for (const relative of built) {
+        if (!inTree.has(relative)) changed.push(relative);
+    }
     return changed.sort();
 }
 
+// The cache dir itself has to be a real folder: the harness cleans it, and the marker would
+// be written through a link into the folder it leads to. Only the cache dir is looked at:
+// refuseLink would walk up from it as far as the root while no folder holds the marker.
+function refuseLinkedCacheDir(cacheDir) {
+    const stat = fs.lstatSync(cacheDir, { throwIfNoEntry: false });
+    if (stat !== undefined && stat.isSymbolicLink()) {
+        throw new SetupError(
+            `${cacheDir} is a symbolic link or a junction; refusing to use it as the cache dir`,
+        );
+    }
+}
+
 /**
- * Makes sure the cache dir is ours. A new or an empty folder gets the marker. A folder
- * that is not empty and has no marker is left alone: it is not ours to clean.
+ * Makes sure the cache dir is ours. A symbolic link or a junction is refused before anything
+ * is written. A new or an empty folder gets the marker. A folder that is not empty and has no
+ * marker is left alone: it is not ours to clean.
  */
 export function ensureOwnedCacheDir(cacheDir) {
+    refuseLinkedCacheDir(cacheDir);
     const marker = path.join(cacheDir, MARKER);
     let stat = null;
     try {
@@ -201,8 +228,8 @@ export function mirror(src, dst) {
     fs.cpSync(src, dst, { recursive: true });
 }
 
-// The files of the source tree that the built copy lacks or differs on, in the two
-// guarded folders of zul2.
+// The files that differ between the source tree and the built copy, in the two guarded
+// folders of zul2.
 function staleFiles(repoRoot, itemFolder) {
     const stale = [];
     for (const part of GUARDED_PARTS) {

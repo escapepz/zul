@@ -1,6 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -11,6 +12,7 @@ import {
     changedFiles,
     ensureOwnedCacheDir,
 } from "../lib/provision.mjs";
+import { SetupError } from "../lib/config.mjs";
 
 const TMP = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", ".tmp", "gate3", "unit");
 
@@ -99,6 +101,46 @@ test("changedFiles reports nothing for an identical copy, and a file the build l
     assert.deepEqual(changedFiles(src, built), ["b.lua"]);
 });
 
+test("changedFiles reports a file that only the build has, sorted with one that differs", (t) => {
+    const dir = scratch(t, "extra");
+    const src = path.join(dir, "src");
+    const built = path.join(dir, "built");
+    write(path.join(src, "a.lua"), "new\n");
+    write(path.join(built, "a.lua"), "old\n");
+    write(path.join(built, "deleted.lua"), "gone from the tree\n");
+    assert.deepEqual(changedFiles(src, built), ["a.lua", "deleted.lua"]);
+});
+
+test("changedFiles reports a file of a sub-folder that only the build has, by its path", (t) => {
+    const dir = scratch(t, "extra-deep");
+    const src = path.join(dir, "src");
+    const built = path.join(dir, "built");
+    for (const root of [src, built]) {
+        write(path.join(root, "lua", "shared", "keep.lua"), "same\n");
+    }
+    assert.deepEqual(changedFiles(src, built), []);
+    write(path.join(built, "lua", "deleted.lua"), "gone from the tree\n");
+    write(path.join(built, "lua", "shared", "deleted.lua"), "gone from the tree\n");
+    assert.deepEqual(changedFiles(src, built), ["lua/deleted.lua", "lua/shared/deleted.lua"]);
+});
+
+test("changedFiles reports nothing for an empty folder that only the build has", (t) => {
+    const dir = scratch(t, "extra-empty");
+    const src = path.join(dir, "src");
+    const built = path.join(dir, "built");
+    write(path.join(src, "a.lua"), "x\n");
+    write(path.join(built, "a.lua"), "x\n");
+    fs.mkdirSync(path.join(built, "lua", "empty"), { recursive: true });
+    assert.deepEqual(changedFiles(src, built), []);
+});
+
+test("changedFiles reports every file of the tree when the build folder is not there", (t) => {
+    const dir = scratch(t, "no-build");
+    const src = path.join(dir, "src");
+    write(path.join(src, "lua", "a.lua"), "x\n");
+    assert.deepEqual(changedFiles(src, path.join(dir, "built")), ["lua/a.lua"]);
+});
+
 test("ensureOwnedCacheDir marks a new folder and refuses one that is not ours", (t) => {
     const mine = path.join(scratch(t, "cache"), "mine");
     ensureOwnedCacheDir(mine);
@@ -108,6 +150,28 @@ test("ensureOwnedCacheDir marks a new folder and refuses one that is not ours", 
     write(path.join(foreign, "keep.txt"), "x");
     assert.throws(() => ensureOwnedCacheDir(foreign), /is not empty and has no marker/);
     assert.ok(fs.existsSync(path.join(foreign, "keep.txt")));
+});
+
+// Not in a scratch folder of this file, which goes by a recursive removal: the junction is
+// removed with rmdirSync first, before anything recursive comes near the folder that holds it.
+test("ensureOwnedCacheDir refuses a junction as the cache dir, and marks nothing", (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gate3-junction-"));
+    const target = path.join(dir, "target");
+    const link = path.join(dir, "link");
+    try {
+        fs.mkdirSync(target);
+        try {
+            fs.symlinkSync(target, link, "junction");
+        } catch (error) {
+            t.skip(`this machine cannot make a junction: ${error.code ?? error.message}`);
+            return;
+        }
+        assert.throws(() => ensureOwnedCacheDir(link), SetupError);
+        assert.equal(fs.existsSync(path.join(target, MARKER)), false);
+    } finally {
+        if (fs.lstatSync(link, { throwIfNoEntry: false }) !== undefined) fs.rmdirSync(link);
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
 });
 
 // The folder of the scratch files goes when the last test file is done with it.
