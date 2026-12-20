@@ -11,9 +11,9 @@ Gates, stops and the run line: the section "Development workflows" of `AGENTS.md
 **Input:** a symptom, a failing test, or a finding of a review that names the defect.
 
 1. **Reproduce and scope.** Reproduce with the narrowest gate: one spec, one unit test, one
-   scenario. A scenario starts a server: STOP before the first of a session. Invoke
-   `systematic-debugging`, or `investigate-first` when the cause is not in sight. The cause is
-   written down before the first edit.
+   scenario. A scenario starts a server: STOP before the first of a session
+   (AGENTS.md, "Gates and stops"). Invoke `systematic-debugging`, or `investigate-first` when
+   the cause is not in sight. The cause is written down before the first edit.
    - One module and a clear cause: go on.
    - Several modules, the public table of `ZUL`, or a decision on behavior: STOP and report.
      The request takes the `add-feature` workflow.

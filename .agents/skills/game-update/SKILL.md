@@ -26,6 +26,6 @@ Gates, stops and the run line: the section "Development workflows" of `AGENTS.md
 5. **`versionMin`.** In `project.json`: the owner decides. STOP. A mod whose `versionMin` is
    above the version of the game is not available.
 6. **Gates.** Gate 1, Gate 2, Gate 3 on the new game, after the rebuild. STOP before the first
-   server start of a session.
+   server start of a session (AGENTS.md, "Gates and stops").
 7. **Handoff.** A dated note of the version in the ledger of the plan, or in a local note
    under `.superpowers/`. Commit, append the run line, stop. The changes stay local.

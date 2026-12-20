@@ -27,8 +27,8 @@ Subagents: one reviewer with a fresh context. At most two at a time.
 5. **Comments.** Report only, as everything here: invoke `comment-audit`. On a diff by
    default; over the whole code only when the owner asks, in `game-update`, or in an explicit
    `refactor`. A review of the whole code that is none of those skips this phase, and so does
-   the review of one task of a plan. The owner sees the counts per file before anything is
-   deleted.
+   the review of one task of a plan. Over the whole code, the owner sees the counts per file
+   before anything is deleted.
 6. **Handoff.** The report goes into `.superpowers/sdd/<plan>/` when a plan asked for the
    review, or where the owner asks. The review of one task of a plan ends here. A review that
    is a run of its own appends the run line. Nothing is committed.

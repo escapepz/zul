@@ -42,4 +42,4 @@ Subagents: one, for a sweep of the whole code.
    or of policy for the owner. The scope is the whole code: STOP, the owner sees the counts
    per file before anything is deleted. The scope is a diff: the counts go into the summary of
    the workflow, and it applies what was confirmed. The applying is never here: the workflow
-   that holds the write lock applies. Append the run line.
+   that holds the write lock applies. A run of its own appends the run line.

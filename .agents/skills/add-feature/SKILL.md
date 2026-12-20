@@ -23,7 +23,8 @@ Subagents: at most two at a time, on files that do not overlap.
    `executing-plans`. While a batch of Gate 3 runs, nobody edits the files the harness loads:
    a temporary worktree (`using-git-worktrees`) delivers a patch. A subagent is the only
    writer of its files until it reports.
-4. **Gates:** Gate 1, Gate 2, Gate 3 by its rule, after the rebuild and `--check`.
+4. **Gates:** Gate 1, Gate 2, Gate 3 by its rule, after the rebuild and `--check`. Gate 3
+   starts a server: STOP before the first of a session (AGENTS.md, "Gates and stops").
 5. **Final review.** Invoke `requesting-code-review` on the whole range, then `comment-audit`
    over the same range. Each finding is confirmed in the code first (`receiving-code-review`).
    One wave of fixes applies both, and one review looks at the wave. What is left goes to the

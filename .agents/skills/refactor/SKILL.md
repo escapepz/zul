@@ -18,7 +18,7 @@ Subagents: at most two at a time, on files that do not overlap.
 3. **Apply the structure** (the structural findings). Invoke `safe-refactor`: every structural
    edit is bracketed by the gates. One finding or one group a commit. Then invoke
    `comment-audit` over the diff and apply what it confirmed.
-4. **Apply the comments** (the second kind; then phase 3 did not run). Apply what the owner
+4. **Apply the comments** (the second kind, alone or after phase 3). Apply what the owner
    picked from the report of `review-change`. With no report yet, invoke `comment-audit` over
    the whole code first, by the standard of that skill, and STOP: the owner sees the counts
    per file. The gates of this workflow cover every step.
