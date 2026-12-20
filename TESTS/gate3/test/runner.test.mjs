@@ -365,7 +365,7 @@ test("setupErrorOf: a port the server could not take is thrown in main too: both
     assert.equal(setupErrorOf(ANCHOR, PORT), SIGNALS[3][1]);
     // The copy in the DebugLog file, as the engine wrote it there: an entry for the line
     // before, and one for the throw. Each entry has its timestamp in front of its first line
-    // and its period after its last; the four lines under the anchor have neither.
+    // and its period after its last; the four lines between the anchor and the last have neither.
     const copy =
         `[20-12-26 20:33:40.245] ${PORT_FAILURE[0]}.\r\n` +
         `[20-12-26 20:33:40.351] ${PORT_FAILURE.slice(1).join("\r\n")}.`;
