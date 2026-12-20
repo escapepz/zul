@@ -11,6 +11,84 @@ Evidence tags used below:
 
 ---
 
+## Development workflows
+
+Nine skills under `.agents/skills/` carry the process of this repository: the phases, the
+process skills to invoke, the gates and the stops. They are the DEVELOPMENT workflow of the
+repository. A question of a mod author who uses the ZUL API is answered from the user
+documents (`README.md`, `docs/QUICKSTART.md`, `docs/EXAMPLES.md`, `examples/`), not from a
+skill. When a row below matches the request, that skill comes before a user-level process
+skill of the same subject: invoke it first and follow its phases.
+
+| The request | Skill | Not this one when |
+|---|---|---|
+| A bug, a regression, a failing test | `fix-bug` | The behavior has to change, or a design decision is open: `add-feature` |
+| A feature, a change of behavior, a change of the public table of `ZUL` | `add-feature` | The behavior stays the same: `refactor` |
+| A document of the repository | `write-docs` | Only the comments are in question: `comment-audit` |
+| A review of a diff, a branch, the whole code or a task of a plan | `review-change` | A finding has to be applied: the workflow that holds the write lock |
+| A release of the Workshop item | `prepare-release` | Only a document changed: `write-docs` |
+| The game moved to a version | `game-update` | One API call has to be verified: the lookup protocol below |
+| Another structure, the same behavior | `refactor` | The behavior changes: `add-feature` |
+| The comments of a diff or of the whole code, reported | `comment-audit` | Code, not comments: `review-change` |
+| The workflows against how they ran | `evolve` | One workflow has to run now: its own skill |
+
+### Gates and stops
+
+Shared by the workflows that change code.
+
+- **Gate 1**: `TESTS/vendor/lua5.1/lua5.1.exe TESTS/run.lua`, then the same with `client`,
+  `server` and `--strict`. A test added or removed changes `EXPECTED_TOTAL` in `TESTS/run.lua`
+  and the count in `TESTS/TESTING.md`.
+- **Gate 2**: `TESTS/run_gate2.cmd`.
+- **Gate 3**: a rebuild with `npx -y @pzstudio/cli build` when anything under `zul2/` changed,
+  then `pnpm test:gate3 --check`, then `pnpm test:gate3`. It starts a real dedicated server.
+  The rebuild and the run are the controller's, never a subagent's (section 9.1). Required
+  when the change is under `zul2/42/media/lua`, or touches the synchronization of a
+  multiplayer game, the boot order, the print hook, or `TESTS/gate3`. Otherwise skipped, with
+  the reason in the summary. One approval of the owner covers the server starts of a session;
+  every start goes to the ledger.
+- **The frozen copy**: after any command that can write a `mod.info`, and after a build,
+  `git diff --stat v1 -- zul` prints nothing.
+- **The comment check**: at the end of a workflow that changes code, invoke `comment-audit`
+  over the diff and the files it touches. It reports. The workflow that holds the write lock
+  applies what it confirmed, before the final gates.
+- **STOP, the owner decides**: a design decision; the first server start of a session; the
+  number of a release; a change made by `evolve`.
+- **STOP, the end of a workflow**: the changes stay local. Push, pull request, merge and the
+  upload to the Workshop are the owner's (section 9.3).
+
+### The run line
+
+The last phase of every workflow appends one JSON line to `.agents/runs.jsonl` (not tracked):
+pointers and counts, never prose.
+
+```
+{"ts":"2026-12-20T18:40:00+07:00","workflow":"fix-bug","branch":"v2-dev","head":"c322d7e","ledger":null,"gates":{"g1":"pass","g2":"pass","g3":"skipped"},"fix_rounds":0,"owner_q":1,"subagents":1,"anomaly":null}
+```
+
+`ledger` is the progress file of the plan, or null. `gates` holds `pass`, `fail` or `skipped`
+for each gate; the reason of a skip is in the summary. `fix_rounds`, `owner_q` and `subagents`
+are counts. `anomaly` is null or one short phrase (a slip, a withdrawn ruling, a gate skipped,
+a failure that repeated). A run in a temporary worktree appends to the copy of that worktree;
+an audit names the copies it read.
+
+### The shape of a workflow skill
+
+For a new skill, and for a change made by `evolve`.
+
+- Frontmatter `name` (the name of the folder) and `description`: when to use it, and which
+  skill for the neighbouring tasks.
+- A body under 65 lines, 80 at the very most, in numbered phases. A phase says what to do,
+  which installed skill to invoke, which gate to pass and where to stop.
+- Near the top, the return cue: after an invoked skill finishes, return to the next phase.
+- At the place of temptation, one line that points at this file. No rule copied, and none
+  stated more softly.
+- At most two subagents at a time, and only on files that do not overlap.
+- English only. Nothing personal or machine-specific (section 9.3). No tool of the owner's
+  setup is named; a skill is named by its name.
+
+---
+
 ## Source lookup protocol (fail-closed, read before any lookup)
 
 Goal: verify APIs with the fewest tokens. **Search for keywords first, then read only small line ranges. Never read a whole file.** (`LuaManager.java` is >10k lines and the `IsoPlayer` stub is >1.3k lines.)
@@ -114,7 +192,7 @@ In this repository (`?` is the root of the codebase):
 - `?/{mod_id}/42/media/lua/client/{mod_id}/` — client code (entry point SHOULD start with `_client_init.lua`).
 - `?/{mod_id}/workshop/content/` — Steam Workshop files.
 - `.libraries/` — Umbrella stubs, a git submodule pinned at a release tag (loaded via EmmyLua `library`; in a new clone or worktree run `git submodule update --init --depth 1` once).
-- `.template-mod/`, `.template-language/` — `pzstudio` templates; `specs/` — Spec Kit feature specs; `.agents/skills/` — Spec Kit skills.
+- `.template-mod/`, `.template-language/` — `pzstudio` templates; `specs/` — Spec Kit feature specs; `.agents/skills/` — the development workflows (the section "Development workflows").
 - `project.json` — `pzstudio` config; `.emmyrc.json` — EmmyLua analyzer (Lua 5.1, `requirePattern` for `shared`/`client`/`server`).
 
 ### 1.3 Verified engine discovery & file loading [src]
