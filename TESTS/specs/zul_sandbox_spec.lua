@@ -158,5 +158,42 @@ describe("zul sandbox options", function()
             ZUL.setLevel("mymod", "TRACE")
             expect(ZUL.getEffectiveLevel("mymod")).toBe(10)
         end)
+
+        it("matches a level set under another case of the mod name", function()
+            -- At Global TRACE the default level hides nothing: only the level of the mod can.
+            ZUL.sandboxOptions.globalLogLevel = 10
+            local logger = ZUL.new("NoisyMod")
+            ZUL.setLevel("noisymod", "ERROR")
+
+            logger:trace("spam")
+            logger:error("kept")
+
+            expect(#_pz_logs).toBe(1)
+            expect(_pz_logs[1].category).toBe("NoisyMod")
+            expect(_pz_logs[1].message:find("[ERROR] kept", 1, true)).toBeTruthy()
+        end)
+
+        it("matches a level set under another case of the mod name, the other way", function()
+            ZUL.sandboxOptions.globalLogLevel = 10
+            local logger = ZUL.new("noisymod")
+            ZUL.setLevel("NoisyMod", "ERROR")
+
+            logger:trace("spam")
+            logger:error("kept")
+
+            expect(#_pz_logs).toBe(1)
+            -- the keys of the public table are the lower-case names
+            expect(ZUL.modLevels["noisymod"]).toBe(50)
+            expect(ZUL.modLevels["NoisyMod"]).toBeNil()
+        end)
+
+        it("does not lower-case a name that is not a string", function()
+            ZUL.sandboxOptions.globalLogLevel = 10
+            -- a missing name gets the default level, as before
+            expect(ZUL.getEffectiveLevel(nil)).toBe(30)
+            -- a number is a key as it is, as before
+            ZUL.setLevel(7, "ERROR")
+            expect(ZUL.getEffectiveLevel(7)).toBe(50)
+        end)
     end)
 end)

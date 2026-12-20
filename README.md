@@ -102,6 +102,8 @@ logger:setLevel("WARN") -- Only show WARN and above
 ZUL.setLevel("NoisyMod", ZUL.Level.NONE)
 ```
 
+The name of the mod ignores case, as in the Include/Exclude lists: `ZUL.setLevel("NoisyMod", ...)` sets the level of a logger made with `ZUL.new("noisymod")`, and the keys of the public table `ZUL.modLevels` are in lower case.
+
 ## Sandbox Options
 
 ZUL provides three sandbox options for server administrators:
@@ -259,7 +261,7 @@ If you were using the previous `SharedLogger` module:
 ### Module Functions
 
 - `ZUL.new(modName)` - Create a child logger for a mod
-- `ZUL.setLevel(modName, level)` - Set log level for a mod
+- `ZUL.setLevel(modName, level)` - Set log level for a mod (the name ignores case, as in the Include/Exclude lists)
 - `ZUL.getEffectiveLevel(modName)` - Get current log level for a mod
 - `ZUL.isLoggingEnabled(modName, level)` - Check if logging is enabled for a mod
 - `ZUL.shouldApplySandboxSettings(modName)` - Check if sandbox logic applies to a mod

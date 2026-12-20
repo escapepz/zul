@@ -249,8 +249,8 @@ end
 --- @return number
 function check.expectedLevel(modName)
     -- A per-mod level wins over the sandbox: the rule that C07 pins.
-    if ZUL.modLevels[modName] then
-        return ZUL.modLevels[modName]
+    if ZUL.modLevels[string.lower(modName)] then
+        return ZUL.modLevels[string.lower(modName)]
     end
     local raw = rawSettings()
     if appliesTo(raw, string.lower(modName)) then
@@ -362,9 +362,9 @@ local function coreC07()
         return ZUL.getEffectiveLevel(probe)
     end)
     -- The override is removed and the global level put back, whatever happened.
-    ZUL.modLevels[probe] = nil
+    ZUL.modLevels[string.lower(probe)] = nil
     ZUL.sandboxOptions.globalLogLevel = globalLevel
-    local removed = ZUL.modLevels[probe] == nil
+    local removed = ZUL.modLevels[string.lower(probe)] == nil
     local holds = ok and effective == 40 and removed
     local detail = "global=10 got=" .. tostring(effective) .. " removed=" .. tostring(removed)
     return holds, detail
@@ -404,7 +404,8 @@ local function coreC09()
         local spellings = { name, string.upper(name) }
         for j = 1, 2 do
             local spelling = spellings[j]
-            local expected = ZUL.modLevels[spelling] or (applies and globalLevel or 30)
+            local expected = ZUL.modLevels[string.lower(spelling)]
+                or (applies and globalLevel or 30)
             local got = ZUL.shouldApplySandboxSettings(spelling)
             local level = ZUL.getEffectiveLevel(spelling)
             if got ~= applies or level ~= expected then
@@ -511,7 +512,7 @@ end
 -- The line a logger hands to the sink is "[<SIDE>] [INFO] <message>".
 local function coreC13()
     local original = ZUL.logImpl
-    local previous = ZUL.modLevels["ZUL_Test"]
+    local previous = ZUL.modLevels["zul_test"]
     local capturedMod, capturedLine
     -- The wrapper keeps the line, so the probe writes no log file.
     ZUL.logImpl = function(modName, fullMessage)
@@ -523,7 +524,7 @@ local function coreC13()
         ZUL.new("ZUL_Test"):info("fmt probe")
     end)
     ZUL.logImpl = original
-    ZUL.modLevels["ZUL_Test"] = previous
+    ZUL.modLevels["zul_test"] = previous
     local expected = SIDE_TAGS[side()] .. " [INFO] fmt probe"
     local holds = ok and capturedMod == "ZUL_Test" and capturedLine == expected
     local detail = "mod="

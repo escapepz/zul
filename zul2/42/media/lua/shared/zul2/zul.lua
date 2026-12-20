@@ -23,6 +23,7 @@ local LevelNames = {
     [60] = "FATAL",
 }
 
+-- The levels set with ZUL.setLevel, by lower-case name: a mod name ignores case there.
 ZUL.modLevels = {}
 ZUL.defaultLevel = ZUL.Level.INFO
 
@@ -153,18 +154,23 @@ function ZUL.shouldApplySandboxSettings(modName)
 end
 
 --- Set the log level for a specific mod
+--- The name ignores case, as the sandbox lists do: the keys of ZUL.modLevels are lower case.
+--- A name that is not a string is the key as it is.
 --- @param modName string
 --- @param level string | number (from ZUL.Level)
 function ZUL.setLevel(modName, level)
-    ZUL.modLevels[modName] = ZUL.resolveLevel(level)
+    local key = type(modName) == "string" and modName:lower() or modName
+    ZUL.modLevels[key] = ZUL.resolveLevel(level)
 end
 
 --- Get the current log level for a mod
+--- The name ignores case, as in setLevel.
 --- @param modName string
 --- @return number
 function ZUL.getEffectiveLevel(modName)
-    if ZUL.modLevels[modName] then
-        return ZUL.modLevels[modName]
+    local key = type(modName) == "string" and modName:lower() or modName
+    if ZUL.modLevels[key] then
+        return ZUL.modLevels[key]
     end
 
     ---@diagnostic disable-next-line: unnecessary-if
