@@ -4,8 +4,16 @@ Gate 3 starts the headless dedicated server of Project Zomboid once per scenario
 built Workshop item staged into a cache dir of its own, writes the sandbox values of the
 scenario, waits for the verdict of the test mod `zul_test`, and judges what the server wrote:
 its console text and the log files of the session, against the expectations of the scenario.
-One command runs every scenario and ends with a table, `GATE3 VERDICT: PASS` or
-`GATE3 VERDICT: FAIL (passed n of m)`, and an exit code that says which.
+One command runs every scenario and ends with a table, a verdict line and an exit code that
+says which. The verdict line is one of these:
+
+```
+GATE3 VERDICT: PASS
+GATE3 VERDICT: FAIL (passed n of m)
+GATE3 VERDICT: INCOMPLETE (passed n of m; k not run: stopped on a setup error)
+```
+
+The last one is for a run that stopped before its end.
 
 The scenarios are in `lib/scenarios.mjs`, the judge in `lib/assert.mjs`, the flow in `run.mjs`.
 
@@ -19,13 +27,18 @@ The scenarios are in `lib/scenarios.mjs`, the judge in `lib/assert.mjs`, the flo
 - **The Steam client, running.** The server is started in Steam mode. A server that ends
   before any line of ZUL is in its console did not start, as far as the harness can tell: the
   usual cause is a Steam client that is not running, and the run stops with a setup error.
-- **The game install**, the folder that holds `projectzomboid.jar` and `jre64/`.
+- **The game install**, the folder that holds `projectzomboid.jar` and `jre64/`. `zul2`
+  declares `versionMin=42.22.0` (`zul2/42/mod.info`): an older game does not load it. A
+  scenario where nothing prints a verdict waits the whole 300 seconds and fails with
+  `no verdict within 300 s`. `--check` does not tell the version of the game.
 - **A pzstudio build**: `pnpm build`. A run takes `zul` and `zul2` from the built item in the
   output dir of pzstudio, and it refuses a build whose `zul2` differs from the source tree in
   `42/media` or `common/media` (`GATE3 setup error: stale build: ...`, exit code 2). Build once
   more after a change to `zul2`, or run with `--from-source`.
-- **Node**, and nothing else: the harness uses Node built-ins only. The unit tests need no game
-  and no build.
+- **Node**, and nothing else: the harness uses Node built-ins only. It was written and run on
+  Node 26; `package.json` names no version, and no older one was tried. The newest APIs it
+  uses are `Object.hasOwn` and `fs.cpSync` in the modules (Node 16.9), and `t.mock.method` of
+  `node:test` in the unit tests (Node 18.8). The unit tests need no game and no build.
 
 ## How to configure
 
@@ -76,11 +89,13 @@ The flags combine with each other and with the ids.
   from the source tree.
 - `--list` needs no configuration. `--check` prints one line per prerequisite and ends with
   `GATE3 check: OK`. What a run would refuse ends it with `GATE3 setup error: ...` and exit
-  code 2. It makes the cache dir when it is missing, and nothing more.
-- `--strict-exit`. By default a server that did not end on `quit` is only shown: `killed` in
-  the column `exit`. With the flag that scenario fails.
-- An id that is not in the table ends the run at once: `GATE3 setup error: unknown scenario:
-  <id>`, exit code 2.
+  code 2. It starts nothing. It writes nothing but the cache dir: it makes `cacheDir` when it
+  is missing and puts the marker `.gate3-home` in it when the marker is missing.
+- `--strict-exit`. By default a server that the harness had to end with taskkill is only
+  shown: `killed` in the column `exit`. With the flag that scenario fails, with
+  `server was killed`.
+- An id that is not in the table ends the run at once with
+  `GATE3 setup error: unknown scenario: <id>`, exit code 2.
 
 ## How long
 
@@ -94,20 +109,24 @@ the exit after `quit`. A scenario that fails on a timeout takes these 300 second
 Every scenario loads `zul2`, `zul_test` and `zul_test_dep`, except `v1-only`, which loads `zul`
 alone. The global level and the print hook mode are the sandbox options of ZUL:
 `GlobalLogLevel` 1 is TRACE, 3 INFO, 4 WARN, 5 ERROR; `PrintHookMode` 1 is off, 2 is unified
-(every print into `ZUL_Prints.txt`), 3 is per mod (one file per printing mod).
+(what the hook takes goes into `ZUL_Prints.txt`), 3 is per mod (one file per printing mod).
+
+On a server the hook takes the prints from `OnGameBoot` on, when ZUL reads the sandbox. What
+the test mods print while their files load is on the console in every mode: two lines of
+`zul_test` and one of `zul_test_dep`. The probes below are the prints made after that moment.
 
 | Scenario | Settings | What it proves |
 |---|---|---|
 | `trace-all` | Global TRACE, mode 2 | Every logger follows the global level: `ZUL_Shared.txt` and `ZUL_Dep.txt` have their TRACE and DEBUG lines. The probes are in `ZUL_Prints.txt` and not on the console |
-| `unified-default` | Global INFO, mode 2 | The default: every print in `ZUL_Prints.txt`, none on the console; the loggers write INFO and above |
+| `unified-default` | Global INFO, mode 2 | The default: the probes in `ZUL_Prints.txt` and not on the console; the loggers write INFO and above |
 | `disabled` | Global INFO, mode 1 | No `ZUL_Prints.txt` is made at all; every print is on the console |
-| `warn-gate` | Global WARN, mode 2 | Above INFO the hook drops every print: no file, nothing on the console. A managed mod writes its WARN line and is silent at INFO |
-| `permod` | Global INFO, mode 3 | One file per printing mod: `zul_test_prints.txt`, `zul_test_dep_prints.txt`. `ZUL_Prints.txt` keeps only what belongs to no mod |
+| `warn-gate` | Global WARN, mode 2 | Above INFO the hook drops every print it takes: no file, no probe on the console. A managed mod writes its WARN line and is silent at INFO |
+| `permod` | Global INFO, mode 3 | One file per printing mod: `zul_test_prints.txt`, `zul_test_dep_prints.txt`. `ZUL_Prints.txt` keeps only what belongs to no mod. The probes are on no console |
 | `permod-exclude` | Global INFO, mode 3, `ExcludeMods=zul_test` | The prints of an excluded mod go to the console and into no file of their own |
 | `exclude-upper` | Global TRACE, mode 2, `ExcludeMods=ZUL_Shared` | An excluded mod keeps the level INFO whatever the global level is: no TRACE and no DEBUG line |
 | `exclude-lower` | Global TRACE, mode 2, `ExcludeMods=zul_shared` | The same outcome with the name in lower case |
 | `include-other` | Global TRACE, mode 2, `IncludeMods=OtherMod` | With an include list only its members follow the global level: `ZUL.txt` says `Filtering enabled for 1 mods`, the others write no DEBUG line |
-| `error-framework` | Global ERROR, mode 2, `IncludeMods=OtherMod` | The framework writes its init line at Global ERROR although it is not in the include list. The loggers outside the list keep the level INFO. The prints are dropped |
+| `error-framework` | Global ERROR, mode 2, `IncludeMods=OtherMod` | The framework writes its init line at Global ERROR although it is not in the include list. The loggers outside the list keep the level INFO, so their files have no DEBUG line. The probe of `OnServerStarted` is on no console |
 | `v1-only` | only `zul`, the mod ZUL 1 | ZUL 1 alone on a server: its notice about ZUL 2 on the console, `ZUL.txt` with its init line, no `ZUL_Prints.txt`. No verdict is expected |
 
 Every scenario with ZUL 2 also has to show two things. `ZUL.txt` has
@@ -130,7 +149,7 @@ scenario  Lua verdict  files  exit  seconds  result
 - `Lua verdict` is what the suite of `zul_test` said: `PASS`, `FAIL`, `SKIP`, or `none`.
 - `files` is `ok`, or `FAIL` when an expectation on the console text or on a log file did not
   hold.
-- `exit` is the exit code of the server, or `killed`.
+- `exit` is the exit code of the server, or `killed` when the harness ended it with taskkill.
 - `seconds` is how long the server ran.
 - `result` is `PASS` or `FAIL`.
 
@@ -138,8 +157,12 @@ Under the table, every failed scenario gets a `FAIL <id>` block with one line pe
 expectation, for example `log _ZUL_Prints.txt must have "[zul_test] probe-at-boot"`, and under
 a line that is missing the lines that came closest, prefixed `closest:`.
 
-A scenario passes only when its verdict is PASS, every expectation holds and its server ended
-as it should. So a row can show `PASS` in the column `Lua verdict` and fail on its files.
+A scenario fails when its verdict is not the one its row expects (`PASS`, or none for
+`v1-only`), when an expectation on its console or its files does not hold, when the flow
+waited 300 seconds for what ends its wait (the verdict, or `*** SERVER STARTED ****` for
+`v1-only`), or when its server ended by itself before `quit`. So a row can show `PASS` in the
+column `Lua verdict` and fail on its files. A server that had to be ended by the harness after
+it ignored `quit` is shown as `killed` and fails its scenario only under `--strict-exit`.
 
 The artifacts of a run are in `.tmp/gate3/<run-id>/`: `result.json`, which holds the rows with
 their failures, and one folder per scenario with:
@@ -150,52 +173,95 @@ their failures, and one folder per scenario with:
 - `Logs/`, the log files of the session, those of ZUL included, and the copy of the console
   that ends in `_DebugLog-server.txt`.
 - `java-output.log`, what Java wrote on its output and on its error, with the lines of the
-  harness: the command without the password, the pid, a kill, the exit.
+  harness: the command without the password, the pid, a kill and its reason, a kill that failed
+  and why, the exit.
+
+`<run-id>` is the local time at the start of the run, as
+`<year><month><day>-<hour><minute><second>`, for example `20261214-052920`. The run does not
+say which folder it used: take the newest of the folders so named in `.tmp/gate3/`. Only the
+lines of a setup error name a folder (`artifacts:` below).
 
 What else a failure can say:
 
 - **A server that does not start** is a setup error, not a failed scenario. The harness ends
-  the process, stops the run and exits with 2. The output names the scenario, the folder of
-  its artifacts and the last 15 lines of its console:
+  the process, when there is one, and stops the run: the verdict is `INCOMPLETE`, the exit
+  code is 2, and the scenarios after it do not run. The table comes first, its first line even
+  when nothing ran, then the verdict line, then the lines of the scenario when its start was
+  reached (its folder of artifacts, the last 15 lines of its console), then the line of the
+  error:
 
   ```
+  scenario  Lua verdict  files  exit  seconds  result
+  GATE3 VERDICT: INCOMPLETE (passed <n> of <m>; <k> not run: stopped on a setup error)
   GATE3: scenario <id>; artifacts: <repo>/.tmp/gate3/<run-id>/<id>
   GATE3: the last 15 lines of the console:
   ...
   GATE3 setup error: <what was seen>
   ```
 
-  The scenarios that ran before it are reported first. Four signals end a run this way: the
-  console line `unknown option` (`the server rejected an option`); the prompt
-  `Enter new administrator password` (`the server asks for an administrator password`); the
-  console line `GameServer.main> Exception thrown` (`the server threw in main`; the process
-  stays alive after it, and the harness ends it); and a process that ends before any line of
-  ZUL or of the test mod is in the console text (the usual cause is Steam mode without the
-  Steam client).
+  `<m>` is the number of scenarios of the run and `<k>` those without a result, the one that
+  stopped the run included. The rows of the scenarios that ran, with their `FAIL` blocks,
+  stand between the first line and the verdict line. The configuration and an unknown id end
+  the run before the table: their `GATE3 setup error:` line stands alone. What provision
+  refuses in the first scenario (a stale build, a game file that is missing) ends it before its
+  start: the first line, the verdict line, then the line of the error, without the lines of
+  the scenario.
+
+  Five things end a run this way:
+
+  - The console line `unknown option`:
+    `the server rejected an option (see server-console.txt)`.
+  - The prompt `Enter new administrator password`:
+    `the server asks for an administrator password`.
+  - The console line `GameServer.main> Exception thrown`:
+    `the server threw in main (see server-console.txt)`. The process stays alive after it,
+    and the harness ends it.
+  - A process that ends before any line of ZUL or of the test mod is in the console text.
+    The message names the seconds and the code of the end, and says that the usual cause is
+    Steam mode without the Steam client.
+  - A start that throws at once, before there is a process: the message begins with
+    `the server could not be started`. The lines of the scenario are then its folder of
+    artifacts and `GATE3: the server wrote nothing to the console`.
 - **A server that ends by itself** is a failed scenario, and the run goes on. Before its
   verdict: `server exited after <n> s with code <c>, before the verdict`. After its verdict and
   before `quit`: `server ended on its own after <n> s with code <c>, before quit`.
-- **No verdict within 300 seconds**: `no verdict within 300 s`. The server is killed and the
-  scenario fails.
-- **A server that ignores `quit`**: `no exit within 60 s after quit`. The server is killed,
-  and the row shows `killed`.
+- **No verdict within 300 seconds**: `no verdict within 300 s`. The harness ends the server,
+  and the scenario fails.
 - **A scenario without a verdict.** `v1-only` loads no test mod. The flow waits there for the
   line `*** SERVER STARTED ****` instead, so its messages are `no SERVER STARTED within 300 s`
   and `server exited after ... before SERVER STARTED`.
+
+A server that does not end on `quit` within 60 seconds is ended by the harness. That is not a
+failure by default: the row shows `killed` in the column `exit`, or the code the server ended
+with when taskkill failed and it ended by itself after all, and `java-output.log` holds
+`[gate3] kill: no exit within 60 s after quit`. Under `--strict-exit` the scenario fails, with
+`server was killed`.
 
 ## The exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | Every scenario passed |
-| 1 | At least one scenario failed: its verdict, an expectation on its console or its files, or the way its server ended. Under `--strict-exit`, also a server that had to be killed |
-| 2 | A setup error. The configuration, the game files, a stale build, a server that did not start or could not be ended. The scenarios that ran are reported; the run stops there |
-| 130 | The run was interrupted, by Ctrl+C or by a termination signal. The harness kills its server first, prints `GATE3: SIGINT: killed the server of <scenario> (pid <n>)`, and ends |
+| 1 | At least one scenario failed: its verdict, an expectation on its console or its files, no verdict in time, or a server that ended by itself. Under `--strict-exit`, also a server that the harness ended with taskkill |
+| 2 | A setup error: the configuration, the game files, a stale build, a server that did not start or could not be ended. The run stops there. When a scenario was reached, the scenarios that ran are reported and the verdict is `INCOMPLETE` |
+| 130 | The run was interrupted, by Ctrl+C or by a termination signal. The harness ends its server first when it can, and says what came of it on the error stream: `GATE3: SIGINT: killed the server of <scenario> (pid <n>)`, or `GATE3: SIGINT: could not end the server of <scenario> (pid <n>); it may still be alive (taskkill: <why>)`, or `GATE3: SIGINT: no server was running`. Then it ends |
 
-The harness leaves no server behind. When it is interrupted, and when its own process ends
-while a server is alive, the server is killed first. A server that survives its kill is the one
-exception: the run then stops with exit code 2 and the message names its pid; the pid is in
-`java-output.log` too.
+The harness ends its server whenever it can, and says so when it could not. A kill that
+taskkill did not do is said on the error stream, in a line of this shape:
+
+```
+GATE3: could not end the server of <scenario> (pid <n>); it may still be alive (taskkill: <why>)
+```
+
+`java-output.log` holds `[gate3] kill failed: <why>` too.
+
+- In a scenario the harness then waits up to 60 seconds more. A server that ends after all
+  gives its row the code it ended with. One that is still alive stops the run: exit code 2 and
+  `the server did not end after the kill (pid <n>); the run stops here`.
+- On an interrupt, and when the process of the harness itself ends while a server is alive,
+  nothing more can be done. The harness ends as it was going to, with 130 for an interrupt, and
+  the server may be alive. Its pid is in the line; `java-output.log` names it too, from the
+  start of the server.
 
 ## Two rules
 
@@ -213,23 +279,23 @@ exception: the run then stops with exit code 2 and the message names its pid; th
    `ERROR: General ... AdvancedAnimator$1.visitFileFailed> Exception thrown`, with a
    `NoSuchFileException` that names the folder: four per mod, so twelve in a scenario with the
    three mods, each with a stack trace. A clean start also logs ERROR lines, among others,
-   about a duplicate `RoomDef.metaID`, missing sounds of fences (`Missing ThumpSound for
-   breakable object`) and container names with whitespaces. The two runs of 2026-12-14 had 60
-   and 64 ERROR lines in the console of one scenario, and none was a failure. No expectation
-   counts ERROR lines: the judge names the lines that must be there, and the few `[ZUL]`
-   warning lines that must not.
+   about a duplicate `RoomDef.metaID`, about container names with whitespaces, and about
+   missing sounds of fences, in lines like `Missing ThumpSound for breakable object`. The two
+   runs of 2026-12-14 had 60 and 64 ERROR lines in the console of one scenario, and none was
+   a failure. No expectation counts ERROR lines: the judge names the lines that must be
+   there, and the few `[ZUL]` warning lines that must not.
 
 ## The files
 
 | File | What it holds |
 |---|---|
-| `run.mjs` | The command line, `--list`, `--check` and the flow of a scenario: provision, start, wait, settle, `quit`, collect, judge |
+| `run.mjs` | The command line, `--list`, `--check`, the flow of a scenario (provision, start, wait, settle, `quit`, collect, judge) and `result.json` |
 | `lib/scenarios.mjs` | The eleven scenarios and the expectations they share |
 | `lib/assert.mjs` | The judge: the evidence of a run against the expectations of its scenario |
 | `lib/config.mjs` | The flags, the environment variables, the local file, and `SetupError` |
 | `lib/provision.mjs` | The cache dir before a start: the item, the test mods, the ini, the sandbox file |
 | `lib/runner.mjs` | The dedicated server as a process: started, read, sent `quit`, killed |
 | `lib/reader.mjs` | The reader of the console file, which starts over when the file does |
-| `lib/report.mjs` | The table, the failures, `result.json`, the exit code |
+| `lib/report.mjs` | The table, the failures, the verdict line and the exit code |
 | `test/*.test.mjs` | The unit tests. They start no server; they write only under `.tmp/gate3/unit/` and remove it |
 | `local.config.example.json` | The placeholders of the local configuration |

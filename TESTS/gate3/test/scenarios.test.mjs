@@ -32,6 +32,25 @@ const CONSOLE_NEVER = [
 ];
 const CFG = { strictExit: false };
 
+// The table of spec 7.9 a second time, apart from lib/scenarios.mjs: for each id its mods,
+// its verdict, and its sandbox as [GlobalLogLevel, PrintHookMode, IncludeMods, ExcludeMods],
+// or null where the row has none. A wrong level, mode or list in a row passes every other
+// test of this file and costs a start of the server.
+const SANDBOX_KEYS = ["GlobalLogLevel", "PrintHookMode", "IncludeMods", "ExcludeMods"];
+const PLAN = {
+    "trace-all": [MODS, true, [1, 2, "", ""]],
+    "unified-default": [MODS, true, [3, 2, "", ""]],
+    "disabled": [MODS, true, [3, 1, "", ""]],
+    "warn-gate": [MODS, true, [4, 2, "", ""]],
+    "permod": [MODS, true, [3, 3, "", ""]],
+    "permod-exclude": [MODS, true, [3, 3, "", "zul_test"]],
+    "exclude-upper": [MODS, true, [1, 2, "", "ZUL_Shared"]],
+    "exclude-lower": [MODS, true, [1, 2, "", "zul_shared"]],
+    "include-other": [MODS, true, [1, 2, "OtherMod", ""]],
+    "error-framework": [MODS, true, [5, 2, "OtherMod", ""]],
+    "v1-only": [["zul"], false, null],
+};
+
 // A log is read by the end of its name; the names here carry a time in front, as the engine
 // writes it: "<time>_<name>.txt".
 const fileName = (suffix) => `2026-12-14_05-29${suffix}`;
@@ -143,6 +162,24 @@ test("every row has the keys the flow and the judge read", () => {
     }
 });
 
+test("every row has the mods, the verdict and the sandbox that spec 7.9 gives it", () => {
+    assert.deepEqual(Object.keys(PLAN), IDS);
+    for (const scenario of SCENARIOS) {
+        const [mods, verdict, values] = PLAN[scenario.id];
+        assert.deepEqual(scenario.mods, mods, `${scenario.id}: mods`);
+        assert.equal(scenario.verdict, verdict, `${scenario.id}: verdict`);
+        if (values === null) {
+            assert.equal(Object.hasOwn(scenario, "sandbox"), false, `${scenario.id}: no sandbox`);
+            continue;
+        }
+        const sandbox = {};
+        SANDBOX_KEYS.forEach((key, i) => {
+            sandbox[key] = values[i];
+        });
+        assert.deepEqual(scenario.sandbox, sandbox, `${scenario.id}: sandbox`);
+    }
+});
+
 test("v1-only alone has no verdict, no sandbox and the mod zul", () => {
     assert.deepEqual(
         SCENARIOS.filter((scenario) => scenario.verdict !== true).map((scenario) => scenario.id),
@@ -162,7 +199,14 @@ test("the files the flow writes for a scenario name its mods and its four values
         assert.ok(iniText(scenario.mods, 16300).includes(`Mods=${scenario.mods.join(";")}`));
         const text = sandboxText(scenario.sandbox);
         if (scenario.sandbox === undefined) {
-            // No values: the ZUL block is empty, and the engine keeps its defaults.
+            // No values: the ZUL block is empty. What ZUL 1 then finds in SandboxVars.ZUL is
+            // the engine's doing. Read in the source of game 42.22.2, and not seen at run time
+            // before the first run of v1-only: the server calls SandboxOptions.instance.toLua()
+            // after it loads <server>_SandboxVars.lua (GameServer.java:1489-1502); toLua writes
+            // every registered option into SandboxVars (SandboxOptions.java:283-289); an option
+            // takes a value from the file only when the key is there and keeps its default
+            // otherwise (fromTable, SandboxOptions.java:1417-1430); and toTable creates the
+            // group when it is absent (SandboxOptions.java:1433-1439).
             assert.deepEqual(
                 text.split("\n").map((line) => line.trim()).filter((line) => line !== ""),
                 ["SandboxVars = {", "ZUL = {", "},", "}"],
@@ -280,7 +324,7 @@ test("no verdict is expected from v1-only: the judge ignores the Lua verdict the
     assert.deepEqual(judge(findScenario("v1-only"), evidence, CFG).failures, []);
 });
 
-test("the settle line of a row is where that row expects its text", () => {
+test("the settle text of a row is among the lines the row wants where the settle looks", () => {
     for (const row of SCENARIOS) {
         const { settle } = row;
         if (settle === null) continue;
@@ -300,11 +344,9 @@ test("the settle line of a row is where that row expects its text", () => {
                 `${row.id}: the settle text and a line the place must not have overlap`,
             );
         }
-        if (settle.in === "console") {
-            assert.ok(
-                (place.has ?? []).some((line) => line.includes(settle.text)),
-                `${row.id}: the settle text is not among the lines the console must have`,
-            );
-        }
+        assert.ok(
+            (place.has ?? []).some((line) => line.includes(settle.text)),
+            `${row.id}: the settle text is not among the lines the ${settle.in} place must have`,
+        );
     }
 });

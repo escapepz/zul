@@ -28,8 +28,9 @@ const traceAll = {
     verdict: true,
     settle: SETTLE_UNIFIED,
     expect: {
-        // Every logger follows the global level; the hook captures the probes.
-        console: { has: [], lacks: ["probe-after-start"] },
+        // Every logger follows the global level; the hook captures the probes. What zul_test
+        // prints while its files load is on the console, as in every scenario.
+        console: { has: [], lacks: ["probe-after-start", "probe-at-boot"] },
         logs: {
             "_ZUL_Shared.txt": { has: ["Shared TRACE", "Shared DEBUG"] },
             "_ZUL_Dep.txt": { has: ["Dep TRACE", "Dep DEBUG"] },
@@ -115,8 +116,8 @@ const permod = {
     settle: { in: "log", suffix: "_zul_test_prints.txt", text: "probe-after-start" },
     expect: {
         // In Mode 3 the file is named after the mod that printed: <mod id>_prints. The unified
-        // file keeps only what belongs to no mod.
-        console: { has: [], lacks: [] },
+        // file keeps only what belongs to no mod. The probes are on no console.
+        console: { has: [], lacks: ["probe-at-boot", "probe-after-start"] },
         logs: {
             "_zul_test_prints.txt": {
                 has: ["[zul_test] probe-at-boot", "[zul_test] probe-after-start"],
