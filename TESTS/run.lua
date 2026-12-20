@@ -70,7 +70,7 @@ if strict then
 end
 
 -- exact-total pin: fails when a spec is lost or the wrong suite runs.
-local EXPECTED_TOTAL = 79
+local EXPECTED_TOTAL = 80
 
 local res = dofile(kit .. "/src/gate1/runner.lua").run(RECIPE)
 if EXPECTED_TOTAL and res.total ~= EXPECTED_TOTAL then

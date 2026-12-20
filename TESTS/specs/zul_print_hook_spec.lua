@@ -280,6 +280,17 @@ describe("zul print hook", function()
 
             expect(#_pz_logs).toBe(0)
         end)
+
+        it("keeps the console for a mod ZUL does not manage under a closed gate", function()
+            armAttribution()
+            setSandbox("permod", 50)
+            ZUL.sandboxOptions.includeMods = { ["othermod"] = true }
+
+            print("still on the console")
+
+            expect(countConsole("still on the console")).toBe(1)
+            expect(#_pz_logs).toBe(0)
+        end)
     end)
 
     describe("environment probe", function()

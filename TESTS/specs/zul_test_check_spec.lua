@@ -216,6 +216,11 @@ describe("zul_test check", function()
         expect(check.expectedLevel("zul_shared")).toBe(30)
         expect(check.expectedLevel("OtherMod")).toBe(10)
         expect(check.expectedLevel("NeverListed")).toBe(30)
+
+        -- a level of its own is found under the lower-case key, whatever the case asked in
+        ZUL.setLevel("NoisyMod", "ERROR")
+        expect(check.expectedLevel("noisymod")).toBe(50)
+        expect(check.expectedLevel("NOISYMOD")).toBe(50)
     end)
 
     it("C09 holds when a list names the framework and its logger has a level of its own", function()
