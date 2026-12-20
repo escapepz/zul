@@ -170,6 +170,29 @@ describe("zul init", function()
         expect(#_pz_logs).toBe(0)
     end)
 
+    it("a forced refresh without a snapshot of an earlier read logs the line once", function()
+        -- Another mod loaded the settings through the public loader before a read of
+        -- zul_init found them: ZUL holds them, and zul_init has no snapshot to compare with.
+        SandboxVars.ZUL = { GlobalLogLevel = 3 }
+        ZUL.loadSandboxOptions(true)
+        table.wipe(_pz_logs)
+
+        Events.OnInitGlobalModData._fire()
+
+        -- The settings are reported once: a session is never left without the line.
+        local line =
+            "ZUL sandbox settings refreshed: GlobalLogLevel=3 PrintHookMode=2 IncludeMods= ExcludeMods="
+        expect(#_pz_logs).toBe(1)
+        expect(_pz_logs[1].message:sub(-#line) == line).toBe(true)
+
+        -- The read above left a snapshot: the same values again write nothing.
+        table.wipe(_pz_logs)
+
+        Events.OnGameStart._fire()
+
+        expect(#_pz_logs).toBe(0)
+    end)
+
     it("prints pass through until the first read, also when SandboxVars holds a mode", function()
         _G.SandboxVars = { ZUL = { GlobalLogLevel = 3, PrintHookMode = 2 } }
         local early = isServer()

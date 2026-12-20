@@ -76,6 +76,7 @@ describe("gate2 boot chain via real dispatch", function()
         ZUL.sandboxOptions.loaded = false
         ZUL._initLogged = false
         ZUL.sandboxOptions.printHookMode = nil
+        ZUL.sandboxOptions.globalLogLevel = nil
     end)
 
     after_each(function()

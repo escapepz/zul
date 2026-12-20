@@ -31,6 +31,17 @@ local function consoleLine(fragment)
     return nil
 end
 
+-- The number of captured console lines that hold the fragment.
+local function consoleCount(fragment)
+    local count = 0
+    for _, line in ipairs(__console) do
+        if line:find(fragment, 1, true) then
+            count = count + 1
+        end
+    end
+    return count
+end
+
 local function threePassingScenarios(check, event)
     check.addScenario(event or "OnGameStart", function()
         check.that("S1", true, "one")
@@ -104,6 +115,27 @@ describe("zul_test check", function()
                     .. ' GlobalLogLevel=3 PrintHookMode=2 IncludeMods="" ExcludeMods="" loaded=true hook=unified'
             )
         ).toBeTruthy()
+    end)
+
+    it("ends the suite once when both finish events fire after OnInitGlobalModData", function()
+        local check = loadCheck()
+        threePassingScenarios(check, FINISH_EVENT)
+        -- A scenario of the bucket that runs before the end, on every side.
+        check.addScenario("OnInitGlobalModData", function()
+            check.that("S0", true, "zero")
+        end)
+        -- The finish event of this side ends the suite. The other one fires after it: it
+        -- does so on no side of the engine, and must change nothing.
+        local other = FINISH_EVENT == "OnGameStart" and "OnServerStarted" or "OnGameStart"
+
+        Events.OnInitGlobalModData._fire()
+        Events[FINISH_EVENT]._fire()
+        Events[other]._fire()
+
+        expect(consoleLine("[ZUL_TEST] PASS S0 zero")).toBeTruthy()
+        expect(consoleCount("[ZUL_TEST] SUMMARY ")).toBe(1)
+        expect(consoleCount("[ZUL_TEST] VERDICT ")).toBe(1)
+        expect(consoleLine("[ZUL_TEST] VERDICT PASS")).toBeTruthy()
     end)
 
     it("ends with FAIL when fewer than 18 checks passed", function()

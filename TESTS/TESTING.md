@@ -46,7 +46,7 @@ TESTS\vendor\lua5.1\lua5.1.exe TESTS\run.lua --strict   :: strict pass
   `zul_core_spec` derives automatically from `isServer()/isClient()` so it is green in all 3.
 - Strict pass: `PZ_STRICT=1`-equivalent via `--strict` — unknown global/event
   = error. "No Invented APIs" is enforced here.
-- Exit code: 0 pass, 1 fail, 2 zero-specs/setup. `EXPECTED_TOTAL = 70` in
+- Exit code: 0 pass, 1 fail, 2 zero-specs/setup. `EXPECTED_TOTAL = 72` in
   `TESTS/run.lua` — adding/removing a test must update that number (only when the change has been
   reviewed). lefthook pre-push runs commands 1 + 4.
 - **Mod mode** (`TESTS/run.lua` RECIPE passes `mod = <repo>/zul2`): the mod
