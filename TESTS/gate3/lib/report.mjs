@@ -22,9 +22,13 @@ function passed(result) {
 /**
  * @param {string} header the first line of the table, as the caller wrote it
  * @param {object[]} results one per scenario, in the order they ran
+ * @param {{ total: number, why: string } | null} [stopped] a run that stopped before its
+ *   end: how many scenarios it was to run, and why it stopped. Its verdict is INCOMPLETE,
+ *   whatever passed before: a run that did not run every scenario does not pass. The
+ *   scenarios without a result are counted as not run, the one that stopped the run included.
  * @returns {string} the report, ending with a line break
  */
-export function formatReport(header, results) {
+export function formatReport(header, results, stopped = null) {
     const lines = [header];
     for (const result of results) {
         lines.push(COLUMNS.map((column) => show(result[column])).join("  "));
@@ -38,17 +42,28 @@ export function formatReport(header, results) {
             for (const line of entry?.lines ?? []) lines.push(`        closest: ${line}`);
         }
     }
-    // PASS only for at least one result, and all of them passed.
     const count = results.filter(passed).length;
-    lines.push(
-        count > 0 && count === results.length
-            ? "GATE3 VERDICT: PASS"
-            : `GATE3 VERDICT: FAIL (passed ${count} of ${results.length})`,
-    );
+    if (stopped !== null) {
+        const notRun = stopped.total - results.length;
+        lines.push(
+            `GATE3 VERDICT: INCOMPLETE (passed ${count} of ${stopped.total}; ` +
+                `${notRun} not run: ${stopped.why})`,
+        );
+    } else {
+        // PASS only for at least one result, and all of them passed.
+        lines.push(
+            count > 0 && count === results.length
+                ? "GATE3 VERDICT: PASS"
+                : `GATE3 VERDICT: FAIL (passed ${count} of ${results.length})`,
+        );
+    }
     return lines.join("\n") + "\n";
 }
 
-/** 2 for a setup error; 0 only for at least one result, and all of them passed; else 1. */
+/**
+ * 2 for a setup error, a run that stopped; 0 only for at least one result, and all of them
+ * passed; else 1.
+ */
 export function exitCode(results, setupError) {
     if (setupError) return 2;
     return results.length > 0 && results.every(passed) ? 0 : 1;

@@ -20,7 +20,7 @@ import {
     requireMirroredFolders,
 } from "./lib/provision.mjs";
 import { exitCode, formatReport } from "./lib/report.mjs";
-import { createServerRunner } from "./lib/runner.mjs";
+import { createConsoleReader, createServerRunner } from "./lib/runner.mjs";
 import { SCENARIOS, findScenario, withCommon } from "./lib/scenarios.mjs";
 
 // TESTS/gate3, then the root of the repository: two folders up.
@@ -266,18 +266,19 @@ function collectArtifacts(ctx) {
 
 // Ends the process with kill, then waits for it to be gone. A process that is still alive
 // then is lost to the harness: the evidence is kept and the run ends here, before another
-// server starts. Says whether the kill was issued: it is not, for a process that was seen
-// to end just before.
+// server starts. Says whether the harness ended the server (forced): it did not when the
+// process was seen to end just before, nor when taskkill failed and the server ended by
+// itself after all.
 async function endByKill(ctx, reason) {
     const { run, watch, timings } = ctx;
-    const killed = run.kill(reason);
+    const { outcome } = run.kill(reason);
     if ((await watch.wait(timings.EXIT_TIMEOUT_MS)) === null) {
         collectArtifacts(ctx);
         throw new SetupError(
             `the server did not end after the kill (pid ${run.pid}); the run stops here`,
         );
     }
-    return killed;
+    return outcome === "killed";
 }
 
 // Every file of Logs/ as text, by its name: the judge reads a log by the end of its name.
@@ -368,13 +369,16 @@ async function runStarted(ctx) {
 // What the output shows before the one line of a setup error (P2-R19): the scenario, the
 // folder of its artifacts, and the last lines of the console text, so that a reader of
 // standard output alone can tell the machine from the build. Nothing here may hide the
-// error it describes.
+// error it describes. A start that threw has no run: the console is read from its files.
 function setupDetails(ctx) {
-    const { scenario, artifactDir, run } = ctx;
+    const { scenario, artifactDir, run, consoleFile, logsDir } = ctx;
     const head = `GATE3: scenario ${scenario.id}; artifacts: ${artifactDir}`;
     let tail;
     try {
-        const lines = run.text().split("\n").map((line) => line.replace(/\r$/, ""));
+        // A start that threw has no run: the console is read from its files.
+        const text =
+            run === null ? createConsoleReader(consoleFile, logsDir).text() : run.text();
+        const lines = text.split("\n").map((line) => line.replace(/\r$/, ""));
         if (lines.at(-1) === "") lines.pop();
         tail = lines.slice(-CONSOLE_TAIL_LINES);
     } catch (error) {
@@ -460,24 +464,32 @@ export async function runScenario(cfg, scenario, runner, timings) {
     const artifactDir = path.join(runFolder, scenario.id);
     fs.mkdirSync(artifactDir, { recursive: true });
 
-    // 2. The server.
-    const run = runner.start(scenario);
-    const watch = createWatch(run);
+    // 2. The server. The start is inside the try as well: a start that throws at once is a
+    // server that did not start, and gets the lines of the four signals.
+    let run = null;
+    let watch = null;
     const ctx = { cfg, scenario, run, watch, consoleFile, logsDir, artifactDir, timings };
     try {
+        run = runner.start(scenario);
+        ctx.run = run;
+        watch = createWatch(run);
+        ctx.watch = watch;
         return await runStarted(ctx);
     } catch (error) {
         if (error instanceof SetupError) throw new SetupError(error.message, setupDetails(ctx));
         throw error;
     } finally {
-        if (watch.exitInfo === null) run.kill("the scenario ended while the server was alive");
+        if (watch !== null && watch.exitInfo === null) {
+            run.kill("the scenario ended while the server was alive");
+        }
     }
 }
 
 /**
  * Every scenario in turn, then what the run leaves behind: result.json in the artifact
  * folder of the run, the report and the exit code (spec 7.8 and 7.10). A SetupError ends
- * the run: the scenarios that ran are reported, and the exit code is 2.
+ * the run: the scenarios that ran are reported, the verdict is INCOMPLETE, and the exit
+ * code is 2.
  * @param {object} cfg the configuration of the run, with artifactRoot
  * @param {object[]} selected the scenarios to run
  * @param {{ start(scenario: object): object }} runner
@@ -511,10 +523,15 @@ export async function runAll(cfg, selected, runner, timings, out = process.stdou
             JSON.stringify(summary, null, 2) + "\n",
         );
     }
-    // With a setup error and nothing that ran, the lines of the error are the whole output.
-    if (setupError === null || results.length > 0) {
-        out.write(formatReport(HEADER, results));
-    }
+    // The table and the verdict always. A run that stopped on a setup error does not pass,
+    // whatever passed before: its verdict is INCOMPLETE, and counts the scenarios not run.
+    out.write(
+        formatReport(
+            HEADER,
+            results,
+            setupError === null ? null : { total: selected.length, why: "stopped on a setup error" },
+        ),
+    );
     if (setupError !== null) printSetupError(setupError, out);
     return exitCode(results, setupError);
 }

@@ -24,6 +24,16 @@ const JAVA_AFTER = [
 // taskkill is in System32, whether or not PATH says so.
 const TASKKILL = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
 
+// taskkill /PID <pid> /T /F: the process and its children. Says why it did not end them (the
+// message of Node, or the exit code of taskkill), or null when it did.
+function taskkillTree(pid) {
+    const result = spawnSync(TASKKILL, ["/PID", String(pid), "/T", "/F"], {
+        windowsHide: true,
+        encoding: "utf8",
+    });
+    return result.error?.message ?? (result.status === 0 ? null : `exit ${result.status}`);
+}
+
 // The exit code of a process that was interrupted: 128 + SIGINT.
 const INTERRUPTED_EXIT_CODE = 130;
 
@@ -166,8 +176,17 @@ export function createConsoleReader(consoleFile, logsDir) {
  * @property {() => string | null} verdict the word of the last VERDICT line: PASS, FAIL, SKIP
  * @property {(line: string) => void} send a line to the standard input of the server
  * @property {Promise<{ code: number | null, seconds: number }>} exit the end of the process
- * @property {(reason: string) => boolean} kill taskkill /PID <pid> /T /F, for the pid it
- *   started. True when the kill was issued; false when the process was seen to end
+ * @property {(reason: string) => KillOutcome} kill taskkill /PID <pid> /T /F, for the pid it
+ *   started. Says what happened: killed when taskkill ended it; ended when the process was
+ *   seen to end before, so that nothing was issued; failed when the server may still be
+ *   alive, which the error stream says too
+ */
+
+/**
+ * What came of a kill.
+ * @typedef {object} KillOutcome
+ * @property {"killed" | "ended" | "failed"} outcome
+ * @property {string | null} failure why taskkill did not end the server, when it did not
  */
 
 /**
@@ -181,9 +200,12 @@ export function createConsoleReader(consoleFile, logsDir) {
  *   test runner.
  * @param {(file: string, args: string[], options: object) => object} launch how the server
  *   is started: spawn, unless a test puts a process of its own in the place of the server
+ * @param {(pid: number) => string | null} endTree how the process tree is ended once the
+ *   server has to go: taskkill, unless a test makes it succeed or fail without touching a
+ *   process. It gives why it failed, or null when it ended the process.
  * @returns {{ start(scenario: object): Run }}
  */
-export function createServerRunner(cfg, host = process, launch = spawn) {
+export function createServerRunner(cfg, host = process, launch = spawn, endTree = taskkillTree) {
     const javaExe = path.join(cfg.pzHome, "jre64", "bin", "java.exe");
     // Where the engine writes without -gui and without -coop (spec 7.1): the two paths that
     // provision hands back.
@@ -197,7 +219,6 @@ export function createServerRunner(cfg, host = process, launch = spawn) {
             const artifactDir = path.join(cfg.artifactRoot, scenario.id);
             fs.mkdirSync(artifactDir, { recursive: true });
             const outputFile = path.join(artifactDir, "java-output.log");
-            const output = fs.createWriteStream(outputFile);
 
             // New for every start: on a cache dir without an administrator, the server
             // would stop and ask for one.
@@ -216,14 +237,22 @@ export function createServerRunner(cfg, host = process, launch = spawn) {
                     windowsHide: true,
                 });
             } catch (error) {
-                output.end();
+                // Thrown at once, and not as the error event of a process that never was: an
+                // option that Node refuses, a path that is not a string. Nothing is left open
+                // for a server that does not exist, java-output.log not opened.
                 throw new SetupError(`the server could not be started: ${error.message}`);
             }
 
+            // The lines of the harness and the output of the process, in java-output.log.
+            // Its listener comes with the file: a stream nobody listens to ends the harness
+            // when it fails.
+            const output = fs.createWriteStream(outputFile);
+            output.on("error", (error) => {
+                console.error(`GATE3: cannot write ${outputFile}: ${error.message}`);
+            });
             const startedAt = performance.now();
             let exited = false;
             let spawnError = null;
-            // The lines of the harness and the output of the process, in java-output.log.
             const write = (chunk) => {
                 if (output.writable) output.write(chunk);
             };
@@ -233,9 +262,6 @@ export function createServerRunner(cfg, host = process, launch = spawn) {
             // its pipe is full.
             child.stdout.on("data", write);
             child.stderr.on("data", write);
-            output.on("error", (error) => {
-                console.error(`GATE3: cannot write ${outputFile}: ${error.message}`);
-            });
             // A line sent to a process that ended a moment before (EPIPE): the wait for the
             // exit comes next, and says so.
             child.stdin.on("error", () => {});
@@ -280,26 +306,29 @@ export function createServerRunner(cfg, host = process, launch = spawn) {
             // start that failed, or the closing of its streams said so.
             const isAlive = () => !exited && child.pid !== undefined;
 
-            // Ends the process tree. Says whether the kill was issued: a process that was
-            // seen to end is left alone, its pid may be another's by now. taskkill runs and
-            // returns before anything else happens, which is what the listeners below need.
-            const kill = (reason) => {
-                if (!isAlive()) return false;
+            // Ends the process tree, and says what happened. A process that was seen to end
+            // is left alone, its pid may be another's by now. taskkill runs and returns
+            // before anything else happens, which is what the listeners below need.
+            const end = (reason) => {
+                if (!isAlive()) return { outcome: "ended", failure: null };
                 note(`[gate3] kill: ${reason}`);
-                const result = spawnSync(TASKKILL, ["/PID", String(child.pid), "/T", "/F"], {
-                    windowsHide: true,
-                    encoding: "utf8",
-                });
-                const failure =
-                    result.error?.message ??
-                    (result.status === 0 ? null : `exit ${result.status}`);
-                if (failure !== null) {
-                    console.error(
-                        `GATE3: taskkill /PID ${child.pid} /T /F failed (${failure}); ` +
-                            "the server may still be alive",
-                    );
+                const failure = endTree(child.pid);
+                if (failure !== null) note(`[gate3] kill failed: ${failure}`);
+                return { outcome: failure === null ? "killed" : "failed", failure };
+            };
+
+            // What the harness says of a kill on the error stream: one line, or nothing when
+            // there was nothing to end. A kill that failed does not say "killed": the server
+            // may still be alive, and failure says why.
+            const lineOfKill = (what, { outcome, failure }) => {
+                if (outcome === "ended") return null;
+                if (outcome === "killed") {
+                    return `${what}: killed the server of ${scenario.id} (pid ${child.pid})`;
                 }
-                return true;
+                return (
+                    `${what}: could not end the server of ${scenario.id} (pid ${child.pid}); ` +
+                    `it may still be alive (taskkill: ${failure})`
+                );
             };
 
             // No server left behind. The server has no console of its own, so Ctrl+C does
@@ -310,12 +339,9 @@ export function createServerRunner(cfg, host = process, launch = spawn) {
             // does with the error). Everything here is synchronous, as an exit listener
             // has to be.
             const onInterrupt = (signal) => {
-                const killed = kill(`the harness was interrupted by ${signal}`);
-                console.error(
-                    killed
-                        ? `GATE3: ${signal}: killed the server of ${scenario.id} (pid ${child.pid})`
-                        : `GATE3: ${signal}: no server was running`,
-                );
+                const kill = end(`the harness was interrupted by ${signal}`);
+                const line = lineOfKill(`GATE3: ${signal}`, kill);
+                console.error(line ?? `GATE3: ${signal}: no server was running`);
                 // The kill is done: nothing is left for the exit of the host to do.
                 stopListening();
                 host.exit(INTERRUPTED_EXIT_CODE);
@@ -323,12 +349,8 @@ export function createServerRunner(cfg, host = process, launch = spawn) {
             const onSigint = () => onInterrupt("SIGINT");
             const onSigterm = () => onInterrupt("SIGTERM");
             const onHostExit = () => {
-                if (kill("the harness exited")) {
-                    console.error(
-                        `GATE3: the harness exited: killed the server of ${scenario.id} ` +
-                            `(pid ${child.pid})`,
-                    );
-                }
+                const line = lineOfKill("GATE3: the harness exited", end("the harness exited"));
+                if (line !== null) console.error(line);
             };
             const stopListening = () => {
                 host.removeListener("SIGINT", onSigint);
@@ -356,7 +378,12 @@ export function createServerRunner(cfg, host = process, launch = spawn) {
                     child.stdin.write(`${line}\n`);
                 },
                 exit,
-                kill,
+                kill(reason) {
+                    const killed = end(reason);
+                    // A kill of the flow that failed says so itself: nobody else would.
+                    if (killed.outcome === "failed") console.error(lineOfKill("GATE3", killed));
+                    return killed;
+                },
             };
         },
     };

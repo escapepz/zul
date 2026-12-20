@@ -9,8 +9,8 @@ import { createConsoleReader, createServerRunner, serverArgs, setupErrorOf } fro
 
 // The runner of the dedicated server, without a server: what it reads, the arguments it
 // starts the server with, and what it does when the harness is interrupted. The one test
-// of the unit tests that ends a process is in flow.test.mjs; here a process ends by itself
-// or does not start.
+// of the unit tests that ends a process is in flow.test.mjs; here a process ends by itself,
+// does not start, or is no process at all.
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TMP = path.join(TEST_DIR, "..", "..", "..", ".tmp", "gate3", "unit");
@@ -119,6 +119,20 @@ function launchBrief() {
         return child;
     };
     return { launch, child: () => child };
+}
+
+// A child that is no process: what the runner uses of one, and nothing behind it. With
+// endTree made up by the test, no taskkill runs and nothing is ended. Its pid is 0, the pid
+// of no process: so even a runner that did not take endTree from the test would aim at
+// nothing.
+class FakeChild extends EventEmitter {
+    constructor() {
+        super();
+        this.pid = 0;
+        this.stdout = new EventEmitter();
+        this.stderr = new EventEmitter();
+        this.stdin = new EventEmitter();
+    }
 }
 
 // The process the harness runs in, as a test makes it: the signals and the exit are events
@@ -287,7 +301,11 @@ test("the listeners last as long as the run, and never touch a process that was 
     host.emit("exit");
     assert.deepEqual(host.exitCodes, []);
     assert.deepEqual(stderr, []);
-    assert.equal(run.kill("too late"), false, "a process that was seen to end is left alone");
+    assert.deepEqual(
+        run.kill("too late"),
+        { outcome: "ended", failure: null },
+        "a process that was seen to end is left alone",
+    );
 });
 
 test("an interrupt with no server to kill still ends the harness with 130", { timeout: 20000 }, async (t) => {
@@ -306,11 +324,103 @@ test("an interrupt with no server to kill still ends the harness with 130", { ti
     // What the flow makes of a server that never was (D9 of the report of Task 2).
     assert.deepEqual(await run.exit, { code: null, seconds: 0 });
     assert.match(run.setupError(), /the server could not be started: spawn .*java\.exe ENOENT/);
-    assert.equal(run.kill("nothing to kill"), false);
+    assert.deepEqual(run.kill("nothing to kill"), { outcome: "ended", failure: null });
     assert.doesNotThrow(() => run.send("quit"));
     assert.equal(run.text(), "");
     assert.equal(run.verdict(), null);
     assert.deepEqual(stderr, []);
+});
+
+test("what the harness says of a kill: killed only when taskkill ended the server, could not end the server when it failed", async (t) => {
+    const stderr = captureErrors(t);
+    const cfg = runnerCfg(scratch(t));
+    const starts = [];
+    // The java-output.log of every run is kept, to wait for its close at the end: a file
+    // that is opened after its folder is gone is an error on its stream.
+    const streams = [];
+    const openStream = fs.createWriteStream.bind(fs);
+    t.mock.method(fs, "createWriteStream", (file, options) => {
+        const stream = openStream(file, options);
+        streams.push(stream);
+        return stream;
+    });
+    // A run over a child that is no process. What the test gives is what taskkill did: null
+    // when it ended the server, the reason when it did not. Every run gets its own folder of
+    // artifacts: each opens java-output.log anew, which cuts what another wrote.
+    let number = 0;
+    const start = (taskkill) => {
+        const host = new FakeHost();
+        const child = new FakeChild();
+        const root = path.join(cfg.artifactRoot, String(++number));
+        const run = createServerRunner(
+            { ...cfg, artifactRoot: root },
+            host,
+            () => child,
+            (pid) => {
+                assert.equal(pid, 0, "the pid of the process the runner started, and no other");
+                return taskkill(pid);
+            },
+        ).start(SCENARIO);
+        const made = { host, run, child, log: path.join(root, "probe", "java-output.log") };
+        starts.push(made);
+        return made;
+    };
+    const PID = "(pid 0)";
+    const ALIVE = "; it may still be alive (taskkill: exit 128)";
+
+    // taskkill ended the server.
+    const ended = start(() => null);
+    assert.deepEqual(ended.run.kill("a test"), { outcome: "killed", failure: null });
+    assert.deepEqual(stderr.splice(0), [], "a kill that went well is not news");
+    for (const signal of ["SIGINT", "SIGTERM"]) {
+        const { host } = start(() => null);
+        host.emit(signal);
+        assert.deepEqual(host.exitCodes, [130], signal);
+        assert.deepEqual(stderr.splice(0), [`GATE3: ${signal}: killed the server of probe ${PID}`]);
+        assert.deepEqual(host.eventNames(), []);
+    }
+    const exiting = start(() => null);
+    exiting.host.emit("exit");
+    assert.deepEqual(stderr.splice(0), [`GATE3: the harness exited: killed the server of probe ${PID}`]);
+
+    // taskkill failed: the server may still be alive, and no line says killed.
+    const refuses = () => "exit 128";
+    const failed = start(refuses);
+    assert.deepEqual(failed.run.kill("a test"), { outcome: "failed", failure: "exit 128" });
+    assert.deepEqual(stderr.splice(0), [`GATE3: could not end the server of probe ${PID}${ALIVE}`]);
+    for (const signal of ["SIGINT", "SIGTERM"]) {
+        const { host } = start(refuses);
+        host.emit(signal);
+        assert.deepEqual(host.exitCodes, [130], signal);
+        assert.deepEqual(
+            stderr.splice(0),
+            [`GATE3: ${signal}: could not end the server of probe ${PID}${ALIVE}`],
+        );
+        assert.deepEqual(host.eventNames(), []);
+    }
+    const leaving = start(refuses);
+    leaving.host.emit("exit");
+    assert.deepEqual(
+        stderr.splice(0),
+        [`GATE3: the harness exited: could not end the server of probe ${PID}${ALIVE}`],
+    );
+
+    // Every run is closed, and its java-output.log with it, before the folder of the scratch
+    // files goes.
+    for (const { child } of starts) child.emit("close", 1);
+    await Promise.all(starts.map(({ run }) => run.exit));
+    await Promise.all(
+        streams.map((stream) =>
+            stream.closed ? null : new Promise((resolve) => stream.once("close", resolve)),
+        ),
+    );
+    assert.deepEqual(stderr.splice(0), [], "nothing else on the error stream");
+    // The java-output.log of the last run says what came of its kill, and why.
+    const log = fs.readFileSync(leaving.log, "utf8");
+    assert.ok(
+        log.includes("[gate3] kill: the harness exited\n[gate3] kill failed: exit 128\n"),
+        log,
+    );
 });
 
 // The folder of the scratch files goes when the last test file is done with it.
