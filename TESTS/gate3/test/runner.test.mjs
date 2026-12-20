@@ -101,25 +101,39 @@ const NOISE = [
 const DEBUG_LOG =
     `[14-12-26 05:29:23.001] ${GENERAL}768,682> AdvancedAnimator$1.visitFileFailed> Exception thrown.\r\n`;
 
+// The end of the console of a server whose two ports another process held: the last seven
+// lines of the console file of the run of 2026-12-20 20:32, game 42.23.0. About 90 seconds
+// after the start of the server, the world being loaded before the network, the ports are
+// taken and `UdpEngine.<init>` throws, in GameServer.main: the anchor of the throw, then the
+// exception of the port under it, with its stack trace. The line of the exception ends with
+// a space.
+const PORT_FAILURE = [
+    "LOG  : Network      f:0 st:131,368,998> Initialising RakNet...",
+    "ERROR: General      f:0 st:131,369,103> GameServer.main> Exception thrown",
+    "\tjava.net.ConnectException: Connection Startup Failed. Code: 5 " +
+        "at UdpEngine.<init>(UdpEngine.java:79). Message: ",
+    "\tStack trace:",
+    "\t\tzombie.core.raknet.UdpEngine.<init>(UdpEngine.java:79)",
+    "\t\tzombie.network.GameServer.startServer(GameServer.java:1558)",
+    "\t\tzombie.network.GameServer.main(GameServer.java:877)",
+];
+const ANCHOR = PORT_FAILURE[1];
+const PORT_LINE = PORT_FAILURE[2];
+const PORT_MESSAGE =
+    "the server could not take its ports 16300 and 16301 (Connection Startup Failed): " +
+    "is another server running?";
+
 // The four console signals, behind the header of the engine, and their messages for the
-// port 16300. The line of the port signal is that of the console of the spike: only the
-// substring `Connection Startup Failed` is matched.
+// port 16300; in the order in which they win. The anchor and the line of the port are two
+// lines of PORT_FAILURE: only the substring `Connection Startup Failed` is matched.
 const SIGNALS = [
     [
         `${GENERAL}690,858> Error: unknown option '-nope'`,
         "the server rejected an option (see server-console.txt)",
     ],
     ["Enter new administrator password:", "the server asks for an administrator password"],
-    [
-        `ERROR: General      f:0 st:187,768,682> GameServer.main> Exception thrown`,
-        "the server threw in main (see server-console.txt)",
-    ],
-    [
-        `ERROR: General      f:0 st:187,790,832 at GameServer.startServer         > ` +
-            "Connection Startup Failed. Code: 5",
-        "the server could not take its ports 16300 and 16301 (Connection Startup Failed): " +
-            "is another server running?",
-    ],
+    [PORT_LINE, PORT_MESSAGE],
+    [ANCHOR, "the server threw in main (see server-console.txt)"],
 ];
 
 // The port of the configuration of the tests: the message of the port signal names it, and
@@ -300,32 +314,50 @@ test("setupErrorOf: each of the four signals behind the header of the engine, in
 });
 
 test("setupErrorOf: the message of the port signal names the two ports of the run", () => {
-    const [line] = SIGNALS[3];
+    const [line] = SIGNALS[2];
     assert.equal(
         setupErrorOf(line, 20000),
         "the server could not take its ports 20000 and 20001 (Connection Startup Failed): " +
             "is another server running?",
     );
-    // The substring alone is the signal: the console of the spike is not on disk any more,
-    // so the logger and the code are not matched.
-    assert.equal(setupErrorOf("Connection Startup Failed", PORT), SIGNALS[3][1]);
+    // The substring alone is the signal: the exception names a line of UdpEngine, which the
+    // next game moves, and the logger that threw is GameServer.main, as in a clean start.
+    assert.equal(setupErrorOf("Connection Startup Failed", PORT), PORT_MESSAGE);
 });
 
-test("setupErrorOf: the first signal in the order of the brief wins", () => {
-    const lines = SIGNALS.map(([line]) => line).join("\r\n");
-    const lastTwo = SIGNALS.slice(1).map(([line]) => line).join("\r\n");
-    assert.equal(setupErrorOf(NOISE + "\r\n" + lines, PORT), SIGNALS[0][1]);
-    assert.equal(setupErrorOf(NOISE + "\r\n" + lastTwo, PORT), SIGNALS[1][1]);
+test("setupErrorOf: of the signals the text holds, the first row of the table wins", () => {
+    const rows = (from) => SIGNALS.slice(from).map(([line]) => line).join("\r\n");
+    assert.equal(setupErrorOf(NOISE + "\r\n" + rows(0), PORT), SIGNALS[0][1]);
+    assert.equal(setupErrorOf(NOISE + "\r\n" + rows(1), PORT), SIGNALS[1][1]);
+    // The port under the anchor, as the console of 2026-12-20 held them: the port.
+    assert.equal(setupErrorOf(NOISE + "\r\n" + rows(2), PORT), SIGNALS[2][1]);
     // The last one alone.
     assert.equal(setupErrorOf(SIGNALS[3][0], PORT), SIGNALS[3][1]);
 });
 
-test("setupErrorOf: the third signal is anchored on GameServer.main>, on one line", () => {
-    assert.equal(setupErrorOf(SIGNALS[2][0]), SIGNALS[2][1]);
+test("setupErrorOf: a port the server could not take is thrown in main too: both signals give the message of the port", () => {
+    // The console of the run: the block as the engine wrote it.
+    assert.equal(setupErrorOf(NOISE + "\r\n" + PORT_FAILURE.join("\r\n"), PORT), PORT_MESSAGE);
+    // The anchor and the line of the port, in either order: the order of the table decides,
+    // not that of the text.
+    assert.equal(setupErrorOf(`${ANCHOR}\r\n${PORT_LINE}`, PORT), PORT_MESSAGE);
+    assert.equal(setupErrorOf(`${PORT_LINE}\r\n${ANCHOR}`, PORT), PORT_MESSAGE);
+    // Each alone.
+    assert.equal(setupErrorOf(PORT_LINE, PORT), PORT_MESSAGE);
+    assert.equal(setupErrorOf(ANCHOR, PORT), SIGNALS[3][1]);
+    // The copy in the DebugLog file: a timestamp in front, a period at the end.
+    const copy = PORT_FAILURE.map((line) => `[20-12-26 20:33:40.351] ${line}.`).join("\r\n");
+    assert.equal(setupErrorOf(copy, PORT), PORT_MESSAGE);
+});
+
+test("setupErrorOf: the last row is anchored on GameServer.main>, on one line", () => {
+    assert.equal(setupErrorOf(SIGNALS[3][0]), SIGNALS[3][1]);
     // The logger, with its package: the same signal.
     assert.equal(
-        setupErrorOf("ERROR: General      f:0 st:187,768,682> zombie.network.GameServer.main> Exception thrown"),
-        SIGNALS[2][1],
+        setupErrorOf(
+            "ERROR: General      f:0 st:187,768,682> zombie.network.GameServer.main> Exception thrown",
+        ),
+        SIGNALS[3][1],
     );
     // The trap of a clean start: other loggers throw too, and their stack traces name
     // GameServer.main. The logger has to be GameServer.main, whole.

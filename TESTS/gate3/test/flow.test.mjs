@@ -126,8 +126,24 @@ const ZUL_LOG = "26-12-14_06-00-00_ZUL.txt";
 const ZUL_LINE = "[SERVER] [INFO] ZUL Framework initialized with sandbox settings\n";
 const PRINTS_LOG = "26-12-14_06-00-00_ZUL_Prints.txt";
 
-// The four console signals of a server that does not start, and their messages. The last is
-// a port the server could not take: the line is that of the console of the spike.
+// The end of the console of a server whose two ports another process held: the last seven
+// lines of the console file of the run of 2026-12-20 20:32, game 42.23.0. About 90 seconds
+// after the start of the server, the world being loaded before the network, the ports are
+// taken and `UdpEngine.<init>` throws, in GameServer.main: the anchor of the throw, then the
+// exception of the port under it, with its stack trace.
+const PORT_FAILURE = [
+    "LOG  : Network      f:0 st:131,368,998> Initialising RakNet...",
+    "ERROR: General      f:0 st:131,369,103> GameServer.main> Exception thrown",
+    "\tjava.net.ConnectException: Connection Startup Failed. Code: 5 " +
+        "at UdpEngine.<init>(UdpEngine.java:79). Message: ",
+    "\tStack trace:",
+    "\t\tzombie.core.raknet.UdpEngine.<init>(UdpEngine.java:79)",
+    "\t\tzombie.network.GameServer.startServer(GameServer.java:1558)",
+    "\t\tzombie.network.GameServer.main(GameServer.java:877)",
+];
+
+// The four console signals of a server that does not start, and their messages; in the order
+// in which they win. The anchor and the line of the port are two lines of PORT_FAILURE.
 const SIGNALS = [
     [
         "LOG  : General      f:0 st:187,690,858> Error: unknown option '-nope'",
@@ -135,15 +151,11 @@ const SIGNALS = [
     ],
     ["Enter new administrator password:", "the server asks for an administrator password"],
     [
-        "ERROR: General      f:0 st:187,768,682> GameServer.main> Exception thrown",
-        "the server threw in main (see server-console.txt)",
-    ],
-    [
-        "ERROR: General      f:0 st:187,790,832 at GameServer.startServer         > " +
-            "Connection Startup Failed. Code: 5",
+        PORT_FAILURE[2],
         "the server could not take its ports 16300 and 16301 (Connection Startup Failed): " +
             "is another server running?",
     ],
+    [PORT_FAILURE[1], "the server threw in main (see server-console.txt)"],
 ];
 
 // A server that behaves: the noise, a line of the test mod, the RAW line, the verdict of
@@ -546,6 +558,23 @@ test("the four console signals of a server that does not start: a setup error ea
         assert.deepEqual(run.runner.servers[0].kills, [{ reason: message, outcome: "killed" }]);
         assert.ok(fs.existsSync(path.join(artifactDir(given.cfg, "probe"), "server-console.txt")));
     }
+});
+
+test("a port the server could not take is thrown in main too: the console of 2026-12-20 stops the run with the message of the port", { timeout: 8000 }, async (t) => {
+    const given = world(t);
+    // The seven lines at once, and the server stays alive.
+    const signal = plan({ verdict: null, more: PORT_FAILURE.map((line) => ({ at: 15, line })) });
+    const run = await flow(t, given, { probe: signal }, [scenario("probe")]);
+    const message = SIGNALS[2][1];
+    assert.equal(run.code, 2);
+    assert.equal(lastLine(run.stdout), `GATE3 setup error: ${message}`);
+    assert.equal(run.setupError, message);
+    assert.deepEqual(run.runner.servers[0].kills, [{ reason: message, outcome: "killed" }]);
+    // The lines of the scenario show the block as the engine wrote it.
+    const lines = linesOf(run.stdout);
+    const at = lines.indexOf(PORT_FAILURE[1]);
+    assert.ok(at > 0, run.stdout);
+    assert.deepEqual(lines.slice(at - 1, at - 1 + PORT_FAILURE.length), PORT_FAILURE);
 });
 
 test("a setup error in the second scenario: the table, a verdict that is not PASS, then the details and the line", { timeout: 8000 }, async (t) => {

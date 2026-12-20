@@ -257,9 +257,6 @@ What else a failure can say:
     `the server rejected an option (see server-console.txt)`.
   - The prompt `Enter new administrator password`:
     `the server asks for an administrator password`.
-  - The console line `GameServer.main> Exception thrown`:
-    `the server threw in main (see server-console.txt)`. The process stays alive after it,
-    and the harness ends it.
   - The console line `Connection Startup Failed`: the server could not take one of its ports,
     because another server has it or two runs are going at once. The message names the two
     ports of the run and what to check:
@@ -268,9 +265,17 @@ What else a failure can say:
   the server could not take its ports <port> and <game port> (Connection Startup Failed): is another server running?
   ```
 
-    The process stays alive after it, and the harness ends it. The wording of the console is
-    that of one start of the spike, not of a run on a real machine; the substring alone is
-    matched.
+    The process stays alive after it, and the harness ends it. Only the substring is matched.
+    The line was seen on a real machine on 2026-12-20, with game 42.23.0, about 90 seconds
+    after the start of the server (the world is loaded before the network). `UdpEngine.<init>`
+    throws (`UdpEngine.java:76`), from `GameServer.startServer` (`GameServer.java:1519`),
+    reached from `GameServer.main`: the console holds the anchor of the next bullet, and under
+    it `java.net.ConnectException: Connection Startup Failed. Code: 5 at
+    UdpEngine.<init>(UdpEngine.java:79)` (the console names the lines of the build, not those
+    of the source). When the console holds both, the message is that of the port.
+  - The console line `GameServer.main> Exception thrown`:
+    `the server threw in main (see server-console.txt)`. The process stays alive after it,
+    and the harness ends it. It gives the message only when no line of a port is there with it.
   - A process that ends before any line of ZUL or of the test mod is in the console text.
     The message names the seconds and the code of the end, and says that the usual cause is
     Steam mode without the Steam client.

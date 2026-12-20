@@ -41,27 +41,36 @@ const TASKKILL_NOT_FOUND = "exit 128";
 // The exit code of a process that was interrupted: 128 + SIGINT.
 const INTERRUPTED_EXIT_CODE = 130;
 
-// Four of the five signals that the server did not start (spec 7.5), each with its
-// message. They sit behind the header of the engine, so they are looked for anywhere in the
-// text. The third is anchored on the logger that threw: a clean start has a dozen lines
-// that end in `Exception thrown` too, from other loggers, over a stack trace that names
-// GameServer.main. The fourth signal, a process that ends before any line of ZUL or of the
-// test mod, is in run.mjs: it needs the state of the process.
+// Four of the five signals that the server did not start (spec 7.5), each with its message,
+// in the order in which they win: of the rows the text holds, the first gives the message.
+// They sit behind the header of the engine, so they are looked for anywhere in the text.
 //
-// The fifth is a port the server could not take: another server on it, or two runs at once.
-// The process stays alive after the line. The wording is that of the console of the spike;
-// only the substring is matched. The message is a function of the port of the run, so that
-// it names the two ports to check.
+// The third row is a port the server could not take: another server on it, or two runs at
+// once. The process stays alive after the line. Only the substring is matched. The message
+// is a function of the port of the run, so that it names the two ports to check.
+//
+// The third row stands before the fourth because it is the more specific one. A port the
+// server could not take is thrown in GameServer.main, so the text holds both. Seen on
+// 2026-12-20 with game 42.23.0: about 90 seconds after the start of the server, the world
+// being loaded before the network, `UdpEngine.<init>` throws (`UdpEngine.java:76`; the
+// console of the build names 79), from `GameServer.startServer` (`GameServer.java:1519`; the
+// console names 1558), reached from `GameServer.main`. The console holds the anchor of the
+// fourth row, and the exception under it.
+//
+// The fourth row is anchored on the logger that threw: a clean start has a dozen lines that
+// end in `Exception thrown` too, from other loggers, over a stack trace that names
+// GameServer.main. The fourth signal of the spec, a process that ends before any line of ZUL
+// or of the test mod, is in run.mjs: it needs the state of the process.
 const SETUP_SIGNALS = [
     ["unknown option", "the server rejected an option (see server-console.txt)"],
     ["Enter new administrator password", "the server asks for an administrator password"],
-    ["GameServer.main> Exception thrown", "the server threw in main (see server-console.txt)"],
     [
         "Connection Startup Failed",
         (port) =>
             `the server could not take its ports ${port} and ${port + 1} ` +
             "(Connection Startup Failed): is another server running?",
     ],
+    ["GameServer.main> Exception thrown", "the server threw in main (see server-console.txt)"],
 ];
 
 // The verdict line of the suite. The word ends at its last letter: the copy of the DebugLog
@@ -92,8 +101,9 @@ export function serverArgs(cfg, password) {
 }
 
 /**
- * The message of the first of the console signals that the console text holds, in the order
- * of the brief, or null when it holds none. The message of the port signal names the two
+ * The message of the first row of SETUP_SIGNALS that the console text holds, or null when
+ * it holds none. When the text holds both the anchor of a throw in main and the signal of a
+ * port the server could not take, the port gives the message. Its message names the two
  * ports of the run.
  * @param {string} text what the server wrote so far
  * @param {number} port the port of the run; the game port is one higher
