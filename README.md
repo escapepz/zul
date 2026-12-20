@@ -150,7 +150,7 @@ Notes:
 
 - Log files are session-scoped: names are stamped with the session's startup timestamp and files land in `Zomboid/Logs/`.
 - In Per Mod mode, prints that cannot be attributed to a mod fall back to the unified file.
-- `ZUL.log()` keeps its normal console output — it bypasses the hook entirely by writing through ZUL's saved vanilla `print` reference (`ZUL._vanillaPrint`).
+- `ZUL.log()` keeps its normal console output — it bypasses the hook entirely by writing through ZUL's saved vanilla `print` reference (`ZUL._vanillaPrint`), but it is still subject to the level gate: it logs at INFO, so for a mod ZUL manages it prints nothing while the Global Log Level is WARN or above.
 - **Lag lever**: raising the Global Log Level to WARN or above silences prints that ZUL manages/captures. In Per Mod mode, excluded/unmanaged mods' prints still passthrough to the console. Use this against print-spam mods.
 - In Per Mod mode, mods not managed by ZUL (per the Include/Exclude lists above) have their prints routed back to the vanilla console (passthrough). In Unified mode (the default), the same mods' prints are captured into the unified file.
 
@@ -275,7 +275,7 @@ If you were using the previous `SharedLogger` module:
 - `logger:warn(message, context, details)` - Log at WARN level
 - `logger:error(message, context, details)` - Log at ERROR level
 - `logger:fatal(message, context, details)` - Log at FATAL level
-- `logger:log(message, context, details)` - Log directly to console via `print()` (bypasses `ZUL.logImpl`)
+- `logger:log(message, context, details)` - Log directly to console via `print()` (bypasses `ZUL.logImpl`), but subject to the level gate: it logs at INFO, so for a mod ZUL manages it prints nothing while the Global Log Level is WARN or above
 - `logger:setLevel(level)` - Set log level for this logger's mod
 - `logger:getEffectiveLevel()` - Get effective log level
 - `logger:isLoggingEnabled(level)` - Check if a specific level is enabled for this logger

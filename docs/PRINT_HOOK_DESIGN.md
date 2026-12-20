@@ -93,7 +93,7 @@ mandatory (architecture, not an option).
 - `vanillaPrint = print` captured **1 time**, guard `ZUL._printHookInstalled`, keep the original on
   `ZUL._vanillaPrint` (hot-reload does not double-wrap).
 - `print = hookedPrint` assigned directly to the global (NOT via `_G`).
-- `_log(usePrint=true)` in `zul.lua` switches to `vanillaPrint` so that `ZUL.log` keeps the console meaning.
+- `_log(usePrint=true)` in `zul.lua` switches to `vanillaPrint` so that `ZUL.log` keeps the console meaning; the level gate still applies: `ZUL.log` logs at INFO, so for a mod ZUL manages it prints nothing while the Global Log Level is WARN or above.
 - Hook body wrapped in `pcall`; an error → passthrough `vanillaPrint` (no throwing into the caller).
 - The hook NEVER calls `print`; every write goes through the buffer → `writeLog`.
 

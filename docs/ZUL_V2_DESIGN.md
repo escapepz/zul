@@ -21,7 +21,7 @@
 | Display name | proposed "ZUL 2 — Zomboid Unified Logging" (the user finalizes at packaging) |
 | Version | `modversion=2.0.0`, `versionMin=42.22.0` |
 | `incompatible=` | `zul` — **mandatory** (see §3: the subfolder layout drops the last-mod-wins mechanism → this is the sole layer blocking dual-enable in the ModSelector) |
-| `require=` | does not itself require v1; **consumer** declares `require=zul2` (framework pattern — `require=` is the sole ordering mechanism the engine enforces, AGENTS.md §1.6) |
+| `require=` | does not itself require v1; **consumer** declares `require=zul2` (framework pattern) |
 
 ## 3. Dual-install & identity
 
@@ -84,10 +84,13 @@ zul2/
 - First read, 2026-12-13, after the manual test: `initializeZUL` loads at `OnGameBoot` on a server
   only. In single-player the engine loads the sandbox of the save after `OnInitWorld`
   (`IsoWorld.java:1918-1923`). On a client, `OnGameBoot` fires from `Core.ResetLua`
-  (`Core.java:3576`) before the sandbox arrives (`ConnectToServerState.java:126` and `:131-135`,
-  called at `:428` and `:435`). So on a client and in single-player the first read is
-  `OnInitGlobalModData`. Before the change, four lines of the world initialization went to the
-  sink in SP in every mode (manual test G1).
+  (`Core.java:3576`), which `ConnectToServerState.java:126` calls as `ResetLua("client", …)`,
+  before the sandbox arrives: the sandbox comes through `receiveSandboxOptions` (`:131-135`),
+  called at `:435`. So on a client and in single-player the first read is `OnInitGlobalModData`.
+  Before the change, four lines of the world initialization went to the sink in SP in every mode
+  (manual test G1). Game versions: these lines were read on 42.22.2 on 2026-12-13;
+  `ConnectToServerState.java:126`, `:131-135` and `:435` were read again on 42.23.0 on
+  2026-12-20 and are the same there.
 
 ### 5.2 Size-aware rotation (APPROVED — kills the 10MB recreate consequence)
 - When the engine recreates the file at >10000 KB, all the old content is lost (F9). Under print-evil (~1MB/s) the

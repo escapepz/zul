@@ -31,7 +31,7 @@ Project Zomboid Multiplayer has a known delay between script execution and full 
 
 `ZUL.new()` only creates the logger; it reads no settings, and it does not need to: every log method calculates the "Effective Level" at the moment of the call. A logger that logs before the first read uses the framework's default level (`INFO`); after it, all logs respect the sandbox configuration. (Refreshes are handled by the lifecycle events above).
 
-ZUL 1 differed in two points: it also forced a refresh at `OnInitWorld`, and its `ZUL.new()` read the settings itself.
+ZUL 1 differed in two points: it also forced a refresh at `OnInitWorld`, and it made an unforced read at `OnGameBoot` on every side.
 
 ## 3. Log Level Hierarchy (Sovereignty)
 
