@@ -14,9 +14,9 @@ import {
 } from "../lib/runner.mjs";
 
 // The runner of the dedicated server, without a server: what it reads, the arguments it
-// starts the server with, and what it does when the harness is interrupted. The one test
-// of the unit tests that ends a process is in flow.test.mjs; here a process ends by itself,
-// does not start, or is no process at all.
+// starts the server with, and what it does when the harness is interrupted. The two tests
+// of the unit tests that end a process are in flow.test.mjs, the last two, on the kill; here
+// a process ends by itself, does not start, or is no process at all.
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TMP = path.join(TEST_DIR, "..", "..", "..", ".tmp", "gate3", "unit");
@@ -207,10 +207,17 @@ function runnerCfg(dir) {
 // What a start gives as taskkill is what taskkill did: null when it ended the server, the
 // reason when it did not. Every run gets its own folder of artifacts: each opens
 // java-output.log anew, which cuts what another wrote. The streams are kept, to wait for
-// their close at the end of the test, before the folder of the scratch files goes: a file
-// that is opened after its folder is gone is an error on its stream. A child of these never
-// announces an exit by itself: the test emits close when it wants the runner to hear of one.
-function fakeKills(t, cfg) {
+// their close before the folder of the scratch files goes: a file that is opened after its
+// folder is gone is an error on its stream. A child of these never announces an exit by
+// itself: the test emits close when it wants the runner to hear of one.
+//
+// The helper makes that folder, for the sake of its after hook. A test that goes red before
+// its tail skips the close of its streams there; the hook lets the exits be heard of and
+// waits for that close, or the errors of the streams that open too late would be seen by the
+// next test. Node runs the after hooks of a test in the order of their registration, so the
+// hook is registered before the folder gets its own, which removes it. It costs nothing
+// when the body got to its tail first.
+function fakeKills(t, makeCfg) {
     const streams = [];
     const openStream = fs.createWriteStream.bind(fs);
     t.mock.method(fs, "createWriteStream", (file, options) => {
@@ -218,8 +225,21 @@ function fakeKills(t, cfg) {
         streams.push(stream);
         return stream;
     });
-    let number = 0;
     const starts = [];
+    // Waits for the close of every java-output.log.
+    const closed = () =>
+        Promise.all(
+            streams.map((stream) =>
+                stream.closed ? null : new Promise((resolve) => stream.once("close", resolve)),
+            ),
+        );
+    t.after(async () => {
+        for (const { child } of starts) child.emit("close", 1);
+        await Promise.all(starts.map(({ run }) => run.exit));
+        await closed();
+    });
+    const cfg = makeCfg(scratch(t));
+    let number = 0;
     return {
         starts,
         // A run whose taskkill is the function given. asked is what was put to taskkill: the
@@ -244,14 +264,7 @@ function fakeKills(t, cfg) {
             starts.push(made);
             return made;
         },
-        // Waits for the close of every java-output.log.
-        closed() {
-            return Promise.all(
-                streams.map((stream) =>
-                    stream.closed ? null : new Promise((resolve) => stream.once("close", resolve)),
-                ),
-            );
-        },
+        closed,
     };
 }
 
@@ -334,7 +347,7 @@ test("setupErrorOf: of the signals the text holds, the first row of the table wi
     const rows = (from) => SIGNALS.slice(from).map(([line]) => line).join("\r\n");
     assert.equal(setupErrorOf(NOISE + "\r\n" + rows(0), PORT), SIGNALS[0][1]);
     assert.equal(setupErrorOf(NOISE + "\r\n" + rows(1), PORT), SIGNALS[1][1]);
-    // The port under the anchor, as the console of 2026-12-20 held them: the port.
+    // The last two rows in the order of the table, the port line over the anchor: the port.
     assert.equal(setupErrorOf(NOISE + "\r\n" + rows(2), PORT), SIGNALS[2][1]);
     // The last one alone.
     assert.equal(setupErrorOf(SIGNALS[3][0], PORT), SIGNALS[3][1]);
@@ -350,8 +363,12 @@ test("setupErrorOf: a port the server could not take is thrown in main too: both
     // Each alone.
     assert.equal(setupErrorOf(PORT_LINE, PORT), PORT_MESSAGE);
     assert.equal(setupErrorOf(ANCHOR, PORT), SIGNALS[3][1]);
-    // The copy in the DebugLog file: a timestamp in front, a period at the end.
-    const copy = PORT_FAILURE.map((line) => `[20-12-26 20:33:40.351] ${line}.`).join("\r\n");
+    // The copy in the DebugLog file, as the engine wrote it there: an entry for the line
+    // before, and one for the throw. Each entry has its timestamp in front of its first line
+    // and its period after its last; the four lines under the anchor have neither.
+    const copy =
+        `[20-12-26 20:33:40.245] ${PORT_FAILURE[0]}.\r\n` +
+        `[20-12-26 20:33:40.351] ${PORT_FAILURE.slice(1).join("\r\n")}.`;
     assert.equal(setupErrorOf(copy, PORT), PORT_MESSAGE);
 });
 
@@ -465,7 +482,7 @@ test("an interrupt with no server to kill still ends the harness with 130", { ti
 
 test("what the harness says of a kill: killed only when taskkill ended the server, could not end the server when it failed", async (t) => {
     const stderr = captureErrors(t);
-    const kills = fakeKills(t, runnerCfg(scratch(t)));
+    const kills = fakeKills(t, runnerCfg);
     const start = kills.start;
     const PID = "(pid 0)";
     // A taskkill that could not end the server: 128 is not that, it says there was no process.
@@ -524,7 +541,7 @@ test("what the harness says of a kill: killed only when taskkill ended the serve
 
 test("a process the runner killed is not killed again while its exit is not heard of: one taskkill, and the second kill says killed", async (t) => {
     const stderr = captureErrors(t);
-    const kills = fakeKills(t, runnerCfg(scratch(t)));
+    const kills = fakeKills(t, runnerCfg);
     const PID = "(pid 0)";
     const KILLED = { outcome: "killed", failure: null };
     // The taskkill of a process that the first call ended: the next ones find none, 128, as
@@ -586,7 +603,7 @@ test("a process the runner killed is not killed again while its exit is not hear
 
 test("a process taskkill does not find is one that ended by itself in the instant before: the kill says ended, and no line says the server may still be alive", async (t) => {
     const stderr = captureErrors(t);
-    const kills = fakeKills(t, runnerCfg(scratch(t)));
+    const kills = fakeKills(t, runnerCfg);
     // The server ended by itself just before the kill, and the runner does not know yet: its
     // exit was not brought. taskkill looks, and finds no process with the pid.
     const start = () => kills.start(() => "exit 128");

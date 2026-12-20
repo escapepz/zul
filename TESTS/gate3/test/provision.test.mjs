@@ -141,6 +141,27 @@ test("changedFiles reports every file of the tree when the build folder is not t
     assert.deepEqual(changedFiles(src, path.join(dir, "built")), ["lua/a.lua"]);
 });
 
+test("changedFiles reports nothing for a name that differs only in case on a volume that ignores the case, and both names on one that tells them apart", (t) => {
+    const dir = scratch(t, "case");
+    const src = path.join(dir, "src");
+    const built = path.join(dir, "built");
+    write(path.join(src, "a.lua"), "x\n");
+    write(path.join(built, "A.lua"), "x\n");
+    // Does the volume tell the cases apart? Two files of one folder answer that: the second
+    // write replaces the first where it does not.
+    const probe = path.join(dir, "probe");
+    write(path.join(probe, "x"), "");
+    write(path.join(probe, "X"), "");
+    const caseBlind = fs.readdirSync(probe).length === 1;
+    assert.deepEqual(
+        changedFiles(src, built),
+        caseBlind ? [] : ["A.lua", "a.lua"],
+        caseBlind
+            ? "A.lua is the a.lua of the tree: the build is not stale"
+            : "the build lacks a.lua and has A.lua: two files",
+    );
+});
+
 test("ensureOwnedCacheDir marks a new folder and refuses one that is not ours", (t) => {
     const mine = path.join(scratch(t, "cache"), "mine");
     ensureOwnedCacheDir(mine);
