@@ -13,8 +13,8 @@ Gates, stops and the run line: the section "Development workflows" of `AGENTS.md
 1. **Which document.**
    - For users: `README.md`, `docs/QUICKSTART.md`, `docs/EXAMPLES.md`,
      `docs/SANDBOX_TESTING.md`.
-   - A design record: `docs/*_DESIGN.md`.
-   - The test guide: `TESTS/TESTING.md`.
+   - A design record: `docs/*_DESIGN.md`, and the other records of `docs/`.
+   - The test guide `TESTS/TESTING.md`, and the README of a gate.
    - A note of an agent: `.superpowers/`, never committed.
    A document of another kind is asked for first.
 2. **Read before writing.** Every sentence of behavior is read against the code, and against
@@ -24,4 +24,5 @@ Gates, stops and the run line: the section "Development workflows" of `AGENTS.md
 3. **The document and the code disagree.** The code is what is true today. Say so and STOP
    when the owner may have meant the document. Never pick in silence.
 4. **Handoff.** English, short sentences, every path named exists, nothing personal or
-   machine-specific. Commit, append the run line, stop. The changes stay local.
+   machine-specific. Commit, unless the document is a note of `.superpowers/`. Append the run
+   line, stop. The changes stay local.

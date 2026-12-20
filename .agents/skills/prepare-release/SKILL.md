@@ -12,13 +12,14 @@ Gates, stops and the run line: the section "Development workflows" of `AGENTS.md
 
 1. **Before anything.** Branch `v2-dev`, the tree clean, `git diff --stat v1 -- zul` prints
    nothing. One of the three fails: STOP and report.
-2. **Version.** The number is never chosen here. It goes into `project.json`
+2. **Version.** The number is never chosen here: not given, STOP. It goes into `project.json`
    (`mods.<id>.modversion`), `workshop/changelog.txt` and `workshop/description.txt`. When
-   the mods of the item do not move together, the owner says which ones. A command that can
-   write a `mod.info` is followed by the check of the frozen copy.
-3. **Gates.** Gate 1 in the four modes, Gate 2, the rebuild, `--check`, Gate 3 with every
-   scenario. The version of the game is taken from `result.json`. Every server start goes to
-   the ledger.
+   the mods of the item do not move together, the owner says which ones.
+3. **Gates.** Gate 1 in the four modes, Gate 2, the rebuild (a build can write a `mod.info`,
+   so the check of the frozen copy follows it), `--check`, Gate 3 with every scenario. STOP
+   before the first server start of a session. The version of the game is taken from
+   `result.json`. Every server start goes to the ledger of the plan, or to a local note under
+   `.superpowers/` when no plan asked for the release.
 4. **In the game: STOP.** The owner runs `docs/SANDBOX_TESTING.md` in single-player, as the
    host of a co-op game, and as a client. The agent turns the report into a list. A failure
    takes the `fix-bug` workflow.

@@ -29,6 +29,7 @@ Subagents: at most two at a time, on files that do not overlap.
    One wave of fixes applies both, and one review looks at the wave. What is left goes to the
    owner.
 6. **The gates once more** after the wave, by the rule of each.
-7. **Handoff.** A behavior changed: the documents go through the `write-docs` workflow. The
-   summary: what was built, each ruling with what it costs if it is wrong, every server start,
-   what is open in the game. Commit, append the run line, stop. The changes stay local.
+7. **Handoff.** A behavior changed: the summary names `write-docs` as the next workflow, for
+   the documents (it is a run of its own). The summary: what was built, each ruling with what
+   it costs if it is wrong, every server start, what is open in the game. Commit, append the
+   run line, stop. The changes stay local.

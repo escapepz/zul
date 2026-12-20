@@ -13,12 +13,12 @@ Subagents: one, for a sweep of the whole code.
 **Input:** a diff with the files it touches (the default), or the whole code.
 
 1. **Scope.** A diff with its files by default. The whole code only when the owner asks, in
-   `game-update`, or in an explicit `refactor`. Never `zul/` (the frozen copy), never
-   `examples/` (its comments are the point), never a document.
+   `game-update`, or in an explicit `refactor`: every file of code, `TESTS/` included. Never
+   `zul/` (the frozen copy), never `examples/` (its comments are the point), never a document.
 2. **The sweep.** The whole code: invoke `no-comments-unify` in its subagent mode, one
    subagent, one line a comment unit. Its brief says "Report only", and the steps of that
-   skill that fix and encode do not run. A diff: the steps 1 to 5 of that skill, run here as
-   a reading, on paper only.
+   skill that fix and encode do not run. A diff: the scan and the classification of
+   `no-comments-unify`, run here as a reading, on paper only.
 3. **The standard: a local proof.** No source of the game is needed. The verdict is `DELETE`
    when the comment contradicts the code next to it, narrates, cites a ruling of a private
    ledger, names a symbol that is gone, or cites bare line numbers.
@@ -39,5 +39,7 @@ Subagents: one, for a sweep of the whole code.
    claims on the game in the source, before anything is applied. A `KEEP` of that skill
    stands only with its keep clause and its proof. A rejection goes back once.
 7. **Handoff.** The report: the counts per file, the findings, and what is a matter of taste
-   or of policy for the owner. The owner sees the counts before anything is deleted. Append
-   the run line. The applying is not here: the workflow that holds the write lock applies.
+   or of policy for the owner. The scope is the whole code: STOP, the owner sees the counts
+   per file before anything is deleted. The scope is a diff: the counts go into the summary of
+   the workflow, and it applies what was confirmed. The applying is never here: the workflow
+   that holds the write lock applies. Append the run line.

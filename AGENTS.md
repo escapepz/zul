@@ -40,9 +40,9 @@ Shared by the workflows that change code.
   `server` and `--strict`. A test added or removed changes `EXPECTED_TOTAL` in `TESTS/run.lua`
   and the count in `TESTS/TESTING.md`.
 - **Gate 2**: `TESTS/run_gate2.cmd`.
-- **Gate 3**: a rebuild with `npx -y @pzstudio/cli build` when anything under `zul2/` changed,
-  then `pnpm test:gate3 --check`, then `pnpm test:gate3`. It starts a real dedicated server.
-  The rebuild and the run are the controller's, never a subagent's (section 9.1). Required
+- **Gate 3**: a rebuild with `pnpm build`, which cleans first, when anything under `zul2/`
+  changed, then `pnpm test:gate3 --check`, then `pnpm test:gate3`. It starts a real dedicated
+  server. The rebuild and the run are the controller's, never a subagent's. Required
   when the change is under `zul2/42/media/lua`, or touches the synchronization of a
   multiplayer game, the boot order, the print hook, or `TESTS/gate3`. Otherwise skipped, with
   the reason in the summary. One approval of the owner covers the server starts of a session;
@@ -76,16 +76,17 @@ an audit names the copies it read.
 
 For a new skill, and for a change made by `evolve`.
 
-- Frontmatter `name` (the name of the folder) and `description`: when to use it, and which
-  skill for the neighbouring tasks.
+- Frontmatter `name` (the name of the folder) and `description`: when to use it, which skill
+  for the neighbouring tasks, and that a question of a mod author who uses the ZUL API is not
+  its task.
 - A body under 65 lines, 80 at the very most, in numbered phases. A phase says what to do,
   which installed skill to invoke, which gate to pass and where to stop.
 - Near the top, the return cue: after an invoked skill finishes, return to the next phase.
 - At the place of temptation, one line that points at this file. No rule copied, and none
   stated more softly.
 - At most two subagents at a time, and only on files that do not overlap.
-- English only. Nothing personal or machine-specific (section 9.3). No tool of the owner's
-  setup is named; a skill is named by its name.
+- English only. Nothing personal or machine-specific (section 9.3), a machine name and a model
+  provider included. No tool of the owner's setup is named; a skill is named by its name.
 
 ---
 
@@ -192,7 +193,7 @@ In this repository (`?` is the root of the codebase):
 - `?/{mod_id}/42/media/lua/client/{mod_id}/` — client code (entry point SHOULD start with `_client_init.lua`).
 - `?/{mod_id}/workshop/content/` — Steam Workshop files.
 - `.libraries/` — Umbrella stubs, a git submodule pinned at a release tag (loaded via EmmyLua `library`; in a new clone or worktree run `git submodule update --init --depth 1` once).
-- `.template-mod/`, `.template-language/` — `pzstudio` templates; `specs/` — Spec Kit feature specs; `.agents/skills/` — the development workflows (the section "Development workflows").
+- `.template-mod/`, `.template-language/` — templates of `pzstudio`, not in git; `.agents/skills/` — the development workflows (the section "Development workflows").
 - `project.json` — `pzstudio` config; `.emmyrc.json` — EmmyLua analyzer (Lua 5.1, `requirePattern` for `shared`/`client`/`server`).
 
 ### 1.3 Verified engine discovery & file loading [src]
@@ -612,8 +613,8 @@ Events.OnServerCommand.Add(function(module, command, args) ... end)
 ## 9. Project Tooling, Commands & Code Style (`pzstudio`)
 
 ### 9.1 Commands
-- **Agent Rule:** Do **NOT** run project build/lint/watch commands directly unless the user explicitly asks for it. (Read-only lookup checks in *Source lookup protocol* are exempt).
-- Build: `pnpm build` (`= pzstudio clean && pzstudio build`); watch: `pnpm watch`; clean: `pnpm clean`; update the Umbrella stubs: in `.libraries`, `git fetch --depth 1 origin tag <release tag>` and `git checkout --detach <its commit>`; in the root, `git add .gitmodules .libraries` after the comment line of `.gitmodules` names the new tag and hash (`pnpm update` is the command of the package manager and `pnpm run update` refreshes the templates of the build tool; neither updates the stubs). Then update the three places of this file that name the version: the table of sources, the heading of the recipes, and section 1.2.
+- **Agent Rule:** Do **NOT** run project build/lint/watch commands directly unless the user explicitly asks for it. (Read-only lookup checks in *Source lookup protocol* are exempt, and so are the commands that the section *Development workflows* names, for the controller of a session).
+- Build: `pnpm build` (`= pzstudio clean && pzstudio build`); watch: `pnpm watch`; clean: `pnpm clean`; update the Umbrella stubs: in `.libraries`, `git fetch --depth 1 origin tag <release tag>` and `git checkout --detach <its commit>`; in the root, `git add .gitmodules .libraries` after the comment line of `.gitmodules` names the new tag and hash (`pnpm update` is the command of the package manager and `pnpm run update` refreshes the templates of the build tool; neither updates the stubs). Then update the three places of this file that name the tag of Umbrella: the header, the table of sources, and the heading of the recipes.
 - Format: `pnpm format` (StyLua); check: `pnpm format:check`. Filename lint: `pnpm exec ls-lint`.
 - Pre-commit (`lefthook`) runs `ls-lint` + `stylua -c` on staged `*.lua`. No test framework; verify in-game via `pnpm watch`. Single-file lint check: `pnpm exec stylua -c path/to/file.lua`.
 

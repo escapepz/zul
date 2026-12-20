@@ -12,16 +12,16 @@ Gates, stops and the run line: the section "Development workflows" of `AGENTS.md
 
 1. **When.** The owner asks; or every 5 to 10 runs counted in `.agents/runs.jsonl`; at once
    when a failure repeats twice or a hard invariant was nearly breached.
-2. **Read.** Every copy of `.agents/runs.jsonl`. A flagged run leads to its ledger, `git log`,
-   the memory of the project when the session has one, and the `result.json` and the console
-   of the harness.
+2. **Read.** Every copy of `.agents/runs.jsonl` that the owner names: a temporary worktree is
+   not searched for. A flagged run leads to its ledger, `git log`, the memory of the project
+   when the session has one, and the `result.json` and the console of the harness.
 3. **Score four signals.**
    - Rework: more than one fix round, a withdrawn ruling, a test that fails by chance and
      was found late.
    - Questions to the owner that a ledger or the memory already answered.
    - Handoff and ownership breaks: an item dropped from a brief, a write by the controller
      while a subagent is the declared only writer.
-   - A gate skipped without a reason, or Gate 3 skipped after a change of runtime code.
+   - A gate skipped without a reason, or Gate 3 skipped where `AGENTS.md` requires it.
 4. **Propose.** A signal needs two runs or two lines of a ledger that cite it. Never a change
    for what happened once. One minimal change a proposal, with the hypothesis it rests on.
    The hard invariants of `AGENTS.md` are read-only here. A skill stays under 80 lines: a
