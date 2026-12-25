@@ -84,13 +84,13 @@ zul2/
 - First read, 2026-12-13, after the manual test: `initializeZUL` loads at `OnGameBoot` on a server
   only. In single-player the engine loads the sandbox of the save after `OnInitWorld`
   (`IsoWorld.java:1918-1923`). On a client, `OnGameBoot` fires from `Core.ResetLua`
-  (`Core.java:3576` on 42.22.2, `:3612` on 42.23.0), which `ConnectToServerState.java:126`
+  (`Core.java:3576` on 42.22.2, `:3611` on 42.23.0), which `ConnectToServerState.java:126`
   calls as `ResetLua("client", …)`, before the sandbox arrives: the sandbox comes through
   `receiveSandboxOptions` (`:131-135`), called at `:435`. So on a client and in single-player
   the first read is `OnInitGlobalModData`. Before the change, four lines of the world
   initialization went to the sink in SP in every mode (manual test G1). Game versions: these
   lines were read on 42.22.2 on 2026-12-13; `ConnectToServerState.java:126`, `:131-135` and
-  `:435` were read again on 42.23.0 on 2026-12-20 and are the same there; `Core.java:3612` was
+  `:435` were read again on 42.23.0 on 2026-12-20 and are the same there; `Core.java:3611` was
   read on 42.23.0 on 2026-12-26.
 
 ### 5.2 Size-aware rotation (APPROVED — kills the 10MB recreate consequence)
