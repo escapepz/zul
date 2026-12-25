@@ -102,6 +102,7 @@ function waitsOf(timings) {
     return waits;
 }
 
+// exitInfo is set as run.exit resolves: a timer that ends first would miss an end in that instant.
 function createWatch(run) {
     const watch = {
         run,
@@ -341,6 +342,7 @@ function printSetupError(error, out = process.stdout) {
 
 const runFolders = new Set();
 
+// Made before provision, so that a refusal touches nothing: provision cleans the cache dir.
 function makeRunFolder(artifactRoot) {
     const runFolder = path.resolve(artifactRoot);
     if (!runFolders.has(runFolder)) {
@@ -364,9 +366,8 @@ function removeRunFolder(runFolder) {
 }
 
 /**
- * Spec 7.5, steps 8 to 12, for one scenario: provision, start, wait for the verdict,
- * settle, quit, collect, judge. Whatever ends the call, a server that is still alive is
- * ended first.
+ * One scenario, in order: provision, start, wait for the verdict, settle, quit, collect, judge.
+ * Whatever ends the call, a server that is still alive is ended first.
  * @param {object} cfg the configuration of the run, with artifactRoot
  * @param {object} scenario before withCommon
  * @param {{ start(scenario: object): object }} runner
@@ -414,9 +415,8 @@ export async function runScenario(cfg, scenario, runner, timings) {
 
 /**
  * Every scenario in turn, then what the run leaves behind: result.json in the artifact
- * folder of the run, the report and the exit code (spec 7.8 and 7.10). A SetupError ends
- * the run: the scenarios that ran are reported, the verdict is INCOMPLETE, and the exit
- * code is 2.
+ * folder of the run, the report and the exit code. A SetupError ends the run: the scenarios
+ * that ran are reported, the verdict is INCOMPLETE, and the exit code is 2.
  *
  * result.json holds `gameVersion`, the version of the game from the console of the first
  * scenario, or null when no line was found; `results`, the rows; and `setupError`, the

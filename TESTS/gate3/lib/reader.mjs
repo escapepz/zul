@@ -1,6 +1,8 @@
 // The console file starts over when it is full: LimitSizeFileOutputStream.ensureCapacity
 // (42.23.0) opens it again with append = false over maxKilobytes * 1024. A file that is
 // missing, or shorter than the offset, is therefore read from its start again.
+// The reset on a missing file is for what comes next: the new file may be longer than the
+// offset by the next read, and its first lines would be skipped.
 
 import fs from "node:fs";
 

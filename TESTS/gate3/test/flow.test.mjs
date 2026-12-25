@@ -99,10 +99,8 @@ const ZUL_LOG = "26-12-14_06-00-00_ZUL.txt";
 const ZUL_LINE = "[SERVER] [INFO] ZUL Framework initialized with sandbox settings\n";
 const PRINTS_LOG = "26-12-14_06-00-00_ZUL_Prints.txt";
 
-// The end of the console of a server whose two ports another process held: the last seven
-// lines of the console file of the run of 2026-12-20 20:32, game 42.23.0. About 90 seconds
-// after the start of the server, the world being loaded before the network, the ports are
-// taken and `UdpEngine.<init>` throws, in GameServer.main: the anchor of the throw, then the
+// The end of the console of a server whose two ports another process held, as a real run of
+// game 42.23.0 wrote it (SETUP_SIGNALS in lib/runner.mjs): the anchor of the throw, then the
 // exception of the port under it, with its stack trace.
 const PORT_FAILURE = [
     "LOG  : Network      f:0 st:131,368,998> Initialising RakNet...",
@@ -298,7 +296,6 @@ const artifactDir = (cfg, id) => path.join(cfg.artifactRoot, id);
 const artifactsLine = (cfg) => `artifacts: ${path.resolve(cfg.artifactRoot)}`;
 
 const IDLE_ARGS = ["-e", "setInterval(() => {}, 1000)"];
-// The signals that can interrupt the harness while a server runs.
 const INTERRUPTS = ["SIGINT", "SIGTERM", "SIGBREAK", "SIGHUP"];
 const javaOutput = (cfg, id) => path.join(cfg.artifactRoot, id, "java-output.log");
 
@@ -511,7 +508,6 @@ test("the four console signals of a server that does not start: a setup error ea
 
 test("a port the server could not take is thrown in main too: the console of 2026-12-20 stops the run with the message of the port", { timeout: 8000 }, async (t) => {
     const given = world(t);
-    // The seven lines at once, and the server stays alive.
     const signal = plan({ verdict: null, more: PORT_FAILURE.map((line) => ({ at: 15, line })) });
     const run = await flow(t, given, { probe: signal }, [scenario("probe")]);
     const message = SIGNALS[2][1];
@@ -519,7 +515,6 @@ test("a port the server could not take is thrown in main too: the console of 202
     assert.equal(lastLine(run.stdout), `GATE3 setup error: ${message}`);
     assert.equal(run.setupError, message);
     assert.deepEqual(run.runner.servers[0].kills, [{ reason: message, outcome: "killed" }]);
-    // The lines of the scenario show the block as the engine wrote it.
     const lines = linesOf(run.stdout);
     const at = lines.indexOf(PORT_FAILURE[1]);
     assert.ok(at > 0, run.stdout);
@@ -1140,7 +1135,6 @@ test("no server left behind, and the kill on this platform: a harmless Node chil
         /^GATE3 setup error: the server ended after 0 s with code \d+, before any line of ZUL/,
     );
     assert.ok(flowRun.stdout.includes("GATE3: the server wrote nothing to the console"), flowRun.stdout);
-    // No listener is left on the host: neither for a signal nor for the exit.
     assert.deepEqual(host.eventNames(), []);
     assert.equal(children.length, 7);
     assert.deepEqual(stderr, []);

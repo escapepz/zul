@@ -16,7 +16,7 @@ const TEST_MODS = ["zul_test", "zul_test_dep"];
 const GUARDED_PARTS = ["42/media", "common/media"];
 const SANDBOX_ORDER = ["GlobalLogLevel", "IncludeMods", "ExcludeMods", "PrintHookMode"];
 
-/** The sandbox file of the server (spec 7.6): only the ZUL block, with what the scenario sets. */
+/** The sandbox file of the server: only the ZUL block, with what the scenario sets. */
 export function sandboxText(sandbox = {}) {
     const keys = Object.keys(sandbox);
     const ordered = [
@@ -33,7 +33,7 @@ export function sandboxText(sandbox = {}) {
     return lines.join("\n") + "\n";
 }
 
-/** The ini of the server (spec 7.6), minimal: the engine keeps its defaults for the rest. */
+/** The ini of the server, minimal: every real run of 42.23.0 started the server with it. */
 export function iniText(mods, port) {
     return [
         "PauseEmpty=false",
@@ -227,8 +227,8 @@ function staleFiles(repoRoot, itemFolder) {
 }
 
 /**
- * Steps 1 and 2 of spec 7.5, as a run and --check both need them: the prerequisites
- * that concern the build, then the list of the stale files (which a run refuses on).
+ * The prerequisites that concern the build, then the list of the stale files (which a run
+ * refuses on): a run and --check both need them.
  * @returns {{ itemFolder: string | null, stale: string[] }} itemFolder is null under --from-source
  */
 export function checkBuild(cfg) {
@@ -285,8 +285,8 @@ export function logsDirOf(cacheDir) {
 }
 
 /**
- * Prepares the cache dir for one scenario: spec 7.5, steps 1 to 7. Everything that can
- * stop a run is checked before the first write.
+ * Prepares the cache dir for one scenario. The checks on the game, the build and the source
+ * folders come before the first write.
  * @returns {{ consoleFile: string, logsDir: string, saveDir: string }}
  */
 export function provision(cfg, scenario) {
@@ -311,10 +311,11 @@ export function provision(cfg, scenario) {
     if (cfg.fresh) {
         remove(saveDir);
     } else {
-        // The engine reads map_sand.bin when it is there, and writes its options to Lua
-        // (SandboxOptions.load, SandboxOptions.java:1009-1036 of 42.23.0), and it writes the
-        // file itself (saveCurrentGameBinFile, :741-752): one an earlier session left is
-        // removed first.
+        // The engine reads map_sand.bin when it is there, after the sandbox file of the server,
+        // so its values would win (SandboxOptions.load, SandboxOptions.java:1009-1036 of
+        // 42.23.0): one that an earlier session left is removed first. A dedicated server never
+        // writes the file: its only writer runs off a save, when an old zombies.ini is removed
+        // (SandboxOptions.handleOldZombiesFile2, :774-788).
         remove(path.join(saveDir, "map_sand.bin"));
     }
 

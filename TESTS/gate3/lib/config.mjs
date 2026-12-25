@@ -30,9 +30,9 @@ const VALUE_FLAGS = {
 };
 
 const DEFAULT_PORT = 16300;
-// The engine takes two ports, -port and -udpport (GameServer.java:543-547 of 42.23.0; 16261
-// and 16262 by default). The harness passes port to the first and port + 1 to the second,
-// as the game port, so 65534 is the last port it takes.
+// The engine takes two ports, -port and -udpport (GameServer.main, 42.23.0;
+// GameServer.java:543-547; 16261 and 16262 by default). The harness gives -port the value of
+// port and -udpport port + 1, so 65534 is the last port it takes.
 const PORT_MIN = 1024;
 const PORT_MAX = 65534;
 
@@ -89,7 +89,7 @@ function portNumber(value) {
     return number;
 }
 
-/** The two files of the game that the server needs (spec 7.5, step 1). */
+/** The two files of the game that the server needs. */
 export function requireGameFiles(pzHome) {
     if (!fs.existsSync(path.join(pzHome, "jre64", "bin", "java.exe"))) {
         throw new SetupError(`pzHome has no jre64/bin/java.exe: ${pzHome}`);

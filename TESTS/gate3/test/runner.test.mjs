@@ -35,8 +35,6 @@ function captureErrors(t) {
 
 const GENERAL = "LOG  : General      f:0 st:187,";
 
-// The signals that can interrupt the harness while a server runs, and what the host
-// listens for then: one listener per signal, and one for the exit.
 const INTERRUPTS = ["SIGINT", "SIGTERM", "SIGBREAK", "SIGHUP"];
 const LISTENED = [...INTERRUPTS, "exit"].sort();
 
@@ -94,12 +92,10 @@ const NOISE = [
 const DEBUG_LOG =
     `[14-12-26 05:29:23.001] ${GENERAL}768,682> AdvancedAnimator$1.visitFileFailed> Exception thrown.\r\n`;
 
-// The end of the console of a server whose two ports another process held: the last seven
-// lines of the console file of the run of 2026-12-20 20:32, game 42.23.0. About 90 seconds
-// after the start of the server, the world being loaded before the network, the ports are
-// taken and `UdpEngine.<init>` throws, in GameServer.main: the anchor of the throw, then the
-// exception of the port under it, with its stack trace. The line of the exception ends with
-// a space.
+// The end of the console of a server whose two ports another process held, as a real run of
+// game 42.23.0 wrote it (SETUP_SIGNALS in lib/runner.mjs): the anchor of the throw, then the
+// exception of the port under it, with its stack trace. The line of the exception ends with a
+// space.
 const PORT_FAILURE = [
     "LOG  : Network      f:0 st:131,368,998> Initialising RakNet...",
     "ERROR: General      f:0 st:131,369,103> GameServer.main> Exception thrown",
@@ -299,19 +295,14 @@ test("setupErrorOf: of the signals the text holds, the first row of the table wi
     const rows = (from) => SIGNALS.slice(from).map(([line]) => line).join("\r\n");
     assert.equal(setupErrorOf(NOISE + "\r\n" + rows(0), PORT), SIGNALS[0][1]);
     assert.equal(setupErrorOf(NOISE + "\r\n" + rows(1), PORT), SIGNALS[1][1]);
-    // The last two rows in the order of the table, the port line over the anchor: the port.
     assert.equal(setupErrorOf(NOISE + "\r\n" + rows(2), PORT), SIGNALS[2][1]);
     assert.equal(setupErrorOf(SIGNALS[3][0], PORT), SIGNALS[3][1]);
 });
 
 test("setupErrorOf: a port the server could not take is thrown in main too: both signals give the message of the port", () => {
-    // The console of the run: the block as the engine wrote it.
     assert.equal(setupErrorOf(NOISE + "\r\n" + PORT_FAILURE.join("\r\n"), PORT), PORT_MESSAGE);
-    // The anchor and the line of the port, in either order: the order of the table decides,
-    // not that of the text.
     assert.equal(setupErrorOf(`${ANCHOR}\r\n${PORT_LINE}`, PORT), PORT_MESSAGE);
     assert.equal(setupErrorOf(`${PORT_LINE}\r\n${ANCHOR}`, PORT), PORT_MESSAGE);
-    // Each alone.
     assert.equal(setupErrorOf(PORT_LINE, PORT), PORT_MESSAGE);
     assert.equal(setupErrorOf(ANCHOR, PORT), SIGNALS[3][1]);
     // The copy in the DebugLog file, as the engine wrote it there: an entry for the line

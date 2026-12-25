@@ -67,7 +67,7 @@ local file, then the default.
 | `pzHome` | `--pzhome <dir>` | `PZ_HOME` | The game install: `jre64/bin/java.exe` and `projectzomboid.jar` | none, required |
 | `workshopOut` | `--outdir <dir>` | `PZ_GATE3_OUTDIR` | The pzstudio output dir. The harness takes the item from the subfolder that has `Contents/mods/zul2/42/mod.info` | none; required unless `--from-source` |
 | `cacheDir` | `--cachedir <dir>` | `PZ_GATE3_CACHEDIR` | The cache dir of the test server | `.tmp/gate3/cache` in the repository |
-| `port` | `--port <n>` | `PZ_GATE3_PORT` | The Steam port of the test server, 1024 to 65534. The game port is one higher | `16300` |
+| `port` | `--port <n>` | `PZ_GATE3_PORT` | The Steam port of the test server, 1024 to 65534. The UDP port is one higher | `16300` |
 
 The ports are not those of the game (16261 and 16262), so a server of your own can keep
 running. When another process has one of them all the same, the server writes
@@ -200,8 +200,8 @@ The artifacts of a run are in `.tmp/gate3/<run-id>/`: `result.json`, which holds
 with:
 
 - `server-console.txt`, the console of the server. The lines `[ZUL_TEST] FAIL <id> <detail>`
-  say which check of the suite failed; `[ZUL_TEST] RAW ...` says which sandbox values the suite
-  saw.
+  say which check of the suite failed, then after ` -- ` what the check is; `[ZUL_TEST] RAW ...`
+  says which sandbox values the suite saw.
 - `Logs/`, the log files of the session, those of ZUL included, and the copy of the console
   that ends in `_DebugLog-server.txt`.
 - `java-output.log`, what Java wrote on its output and on its error, with the lines of the
@@ -225,7 +225,8 @@ left none: the error line alone, without the table, for the configuration and th
 the first line, the verdict line and the error line, without a line `artifacts:`, for the
 refusal of provision. A run that came as far as a start of the server leaves its folder and
 prints the line. The lines of a setup error name the folder of the scenario too, as
-`GATE3: scenario <id>; artifacts: <repo>/.tmp/gate3/<run-id>/<id>` (below).
+`GATE3: scenario <id>; artifacts: <repo>/.tmp/gate3/<run-id>/<id>` (below). A folder of a
+scenario that cannot be removed stays, and gets its `result.json` as any folder of the run does.
 
 What else a failure can say:
 
@@ -276,7 +277,7 @@ What else a failure can say:
     ports of the run and what to check:
 
   ```
-  the server could not take its ports <port> and <game port> (Connection Startup Failed): is another server running?
+  the server could not take its ports <port> and <port + 1> (Connection Startup Failed): is another server running?
   ```
 
     The process stays alive after it, and the harness ends it. Only the substring is matched.
@@ -396,5 +397,5 @@ code 128), nothing was to end, and `java-output.log` alone keeps
 | `lib/runner.mjs` | The dedicated server as a process: started, read, sent `quit`, killed |
 | `lib/reader.mjs` | The reader of the console file, which starts over when the file does |
 | `lib/report.mjs` | The table, the failures, the verdict line and the exit code |
-| `test/*.test.mjs` | The unit tests. They start no server; they write only under `.tmp/gate3/unit/`, which they remove, and the test of the junction makes one more folder, `gate3-junction-<6 characters>`, in the temp dir of the system, which it removes too |
+| `test/*.test.mjs` | The unit tests. They start no server; they write only under `.tmp/gate3/unit/`, which they remove when the last test file is done with it (a removal that fails is not an error: another test file still holds its files there, or the folder is gone), and the test of the junction makes one more folder, `gate3-junction-<6 characters>`, in the temp dir of the system, which it removes too |
 | `local.config.example.json` | The placeholders of the local configuration |

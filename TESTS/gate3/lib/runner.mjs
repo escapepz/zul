@@ -6,9 +6,8 @@ import { SetupError } from "./config.mjs";
 import { consoleFileOf, logsDirOf } from "./provision.mjs";
 import { createTailReader } from "./reader.mjs";
 
-// The Java options around cfg.javaArgs. The two properties are those of the files the game
-// ships with: the contract of the launch. The working directory is pzHome: the library path
-// and the classpath are relative to it.
+// The two properties are those of the files the game ships with: the contract of the launch.
+// The working directory is pzHome: the library path and the classpath are relative to it.
 const JAVA_BEFORE = ["-Dzomboid.steam=1", "-Dzomboid.znetlog=1"];
 const JAVA_AFTER = [
     "-Djava.library.path=./win64/;./",
@@ -39,26 +38,25 @@ const INTERRUPTED_EXIT_CODE = 130;
 // the listener runs before that); SIGTERM is never sent there.
 const INTERRUPT_SIGNALS = ["SIGINT", "SIGTERM", "SIGBREAK", "SIGHUP"];
 
-// Four of the five signals that the server did not start (spec 7.5), each with its message,
-// in the order in which they win: of the rows the text holds, the first gives the message.
-// They sit behind the header of the engine, so they are looked for anywhere in the text.
+// The signals that the server did not start, each with its message. Of the rows the text
+// holds, the first gives the message. They sit behind the header of the engine, so they are
+// looked for anywhere in the text.
 //
-// The third row is a port the server could not take: another server on it, or two runs at
-// once. The process stays alive after the line. Only the substring is matched. The message
-// is a function of the port of the run, so that it names the two ports to check.
+// The row of a port the server could not take: another server on it, or two runs at once. The
+// process stays alive after the line. The message is a function of the port of the run, so
+// that it names the two ports to check.
 //
-// The third row stands before the fourth because it is the more specific one. A port the
-// server could not take is thrown in GameServer.main, so the text holds both. Seen on
-// 2026-12-20 with game 42.23.0: about 90 seconds after the start of the server, the world
-// being loaded before the network, `UdpEngine.<init>` throws (`UdpEngine.java:76`; the
-// console of the build names 79), from `GameServer.startServer` (`GameServer.java:1519`; the
-// console names 1558), reached from `GameServer.main`. The console holds the anchor of the
-// fourth row, and the exception under it.
+// The row of the port stands before the row of main because it is the more specific one. A
+// port the server could not take is thrown in GameServer.main, so the text holds both. Seen
+// with game 42.23.0: about 90 seconds after the start of the server, the world being loaded
+// before the network, UdpEngine.<init> throws (UdpEngine.java:76), from
+// GameServer.startServer (GameServer.java:1519), reached from GameServer.main. The console
+// holds the anchor of the row of main, and the exception under it.
 //
-// The fourth row is anchored on the logger that threw: a clean start has a dozen lines that
+// The row of main is anchored on the logger that threw: a clean start has a dozen lines that
 // end in `Exception thrown` too, from other loggers, over a stack trace that names
-// GameServer.main. The fourth signal of the spec, a process that ends before any line of ZUL
-// or of the test mod, is in run.mjs: it needs the state of the process.
+// GameServer.main. A process that ends before any line of ZUL or of the test mod needs the
+// state of the process: run.mjs sees to it.
 const SETUP_SIGNALS = [
     ["unknown option", "the server rejected an option (see server-console.txt)"],
     ["Enter new administrator password", "the server asks for an administrator password"],
@@ -76,8 +74,9 @@ const SETUP_SIGNALS = [
 const VERDICT_WORD = /\[ZUL_TEST\] VERDICT (\w+)/g;
 
 /**
- * The options of the server after its entry class (spec 7.1 and 7.7). -cachedir takes an
- * equals sign, every other option its value in the next token. The two ports differ.
+ * The options of the server after its entry class. GameServer.main (42.23.0) reads -cachedir
+ * with an equals sign (GameServer.java:431-432), and -port and -udpport with their value in
+ * the next token (:543-547).
  * @param {object} cfg
  * @param {string} password the administrator password, new for every start
  * @returns {string[]}
@@ -100,11 +99,9 @@ export function serverArgs(cfg, password) {
 
 /**
  * The message of the first row of SETUP_SIGNALS that the console text holds, or null when
- * it holds none. When the text holds both the anchor of a throw in main and the signal of a
- * port the server could not take, the port gives the message. Its message names the two
- * ports of the run.
+ * it holds none.
  * @param {string} text what the server wrote so far
- * @param {number} port the port of the run; the game port is one higher
+ * @param {number} port the port of the run; -udpport gets port + 1
  * @returns {string | null}
  */
 export function setupErrorOf(text, port) {
@@ -158,7 +155,7 @@ function newestDebugLog(logsDir) {
 }
 
 /**
- * What the server wrote, as the flow and the judge read it (spec 7.8): the console file,
+ * What the server wrote, as the flow and the judge read it: the console file,
  * then the newest file of Logs/ whose name contains _DebugLog, which repeats the lines of
  * the console with a timestamp. These are the three members of a run that read: text(),
  * setupError() and verdict(). Each call to text() adds what was written since the last one.
@@ -168,6 +165,7 @@ function newestDebugLog(logsDir) {
  */
 export function createConsoleReader(consoleFile, logsDir, port) {
     const consoleReader = createTailReader(consoleFile);
+    // One reader per file: a file read from its start again would put every line in the text twice.
     const debugReaders = new Map();
     let consoleText = "";
     let debugText = "";
@@ -251,7 +249,8 @@ export function createServerRunner(cfg, host = process, launch = spawn, endTree 
             const outputFile = path.join(artifactDir, "java-output.log");
 
             // A cache dir without an administrator makes the server stop and ask for a password
-            // (ServerWorldDatabase.java:709-712 of 42.23.0): the password is new for every start.
+            // (ServerWorldDatabase.create, 42.23.0; ServerWorldDatabase.java:709-712): the
+            // password is new for every start.
             const password = newPassword();
             const args = [
                 ...JAVA_BEFORE,
@@ -354,13 +353,12 @@ export function createServerRunner(cfg, host = process, launch = spawn, endTree 
                 );
             };
 
-            // No server left behind. The server has no console of its own, so Ctrl+C does
-            // not reach it; and when the harness ends on an error of its own, no finally
-            // runs. So the server is killed where the host says so: on a signal that
-            // interrupts the harness, every one of INTERRUPT_SIGNALS, and on the exit of the
-            // host, which is also how an uncaught exception ends it (no listener for that
-            // one: it changes what Node does with the error). Everything here is
-            // synchronous, as an exit listener has to be.
+            // The server has no console of its own, so Ctrl+C does not reach it; and when the
+            // harness ends on an error of its own, no finally runs. So the server is killed where
+            // the host says so: on a signal that interrupts the harness, every one of
+            // INTERRUPT_SIGNALS, and on the exit of the host, which is also how an uncaught
+            // exception ends it (no listener for that one: it changes what Node does with the
+            // error). Everything here is synchronous, as an exit listener has to be.
             const onInterrupt = (signal) => {
                 const kill = end(`the harness was interrupted by ${signal}`);
                 const line = lineOfKill(`GATE3: ${signal}`, kill);
@@ -368,8 +366,6 @@ export function createServerRunner(cfg, host = process, launch = spawn, endTree 
                 stopListening();
                 host.exit(INTERRUPTED_EXIT_CODE);
             };
-            // One listener per signal, the same for all but its name; each is kept, to be
-            // removed again.
             const onSignal = new Map(
                 INTERRUPT_SIGNALS.map((signal) => [signal, () => onInterrupt(signal)]),
             );
