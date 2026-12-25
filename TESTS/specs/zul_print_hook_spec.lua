@@ -1,6 +1,6 @@
 -- zul_print_hook_spec.lua — zul2/zul_print_hook.lua: install identity, mode
--- dispatch, buffering/flush/rotation, per-mod attribution (Mechanism B) and
--- the boot conflict check.
+-- dispatch, the global level gate, the identity mismatch, buffering/flush/rotation,
+-- a failing writeLog, per-mod attribution (Mechanism B) and the boot conflict check.
 --
 -- Mod mode (reset_per_test): the runner wipes the contract-require cache and
 -- clears all Events listeners before EVERY test, so module state is fresh per
@@ -276,7 +276,8 @@ describe("zul print hook", function()
             expect(calls).toBe(0)
 
             -- the attribution broke in the session: Per Mod is the unified path from then on.
-            -- The walk runs only under an open gate, so the latch is taken with one.
+            -- The walk runs before the gate whenever Per Mod can attribute: the latch is taken
+            -- with the gate open or closed.
             armAttribution()
             ZUL.sandboxOptions.globalLogLevel = nil
             __zul_frames.top = 1
