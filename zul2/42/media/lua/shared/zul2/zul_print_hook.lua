@@ -1,8 +1,5 @@
 -- @author eScape <https://github.com/escapepz/ZUL>
 
--- ZLogger.checkSizeUnsafe (42.23.0) closes a logger file above 10000 KB and opens it again
--- at the same path, so every sink rotates before it grows that far.
-
 local ZUL = require("zul")
 if not ZUL then
     return
@@ -90,8 +87,8 @@ local ROTATE_BYTES = 8000000
 local MAX_ROTATIONS = 10
 local ROTATE_MARKER = "--- rotated: size limit ---"
 local FLUSH_PAD_BYTES = 32
--- Observed in game (verification run 5, 2026-11-12): on a hooked print the caller is the
--- 6th frame examined (sawHook true at 5, no basename).
+-- Observed in game, on the call frames of Kahlua: on a hooked print the frame of this file is
+-- the 5th examined and the caller the 6th, so the cap cannot go below 6.
 local ATTRIBUTION_MAX_FRAMES = 12
 local SUB_FOLDERS = { "shared", "client", "server" }
 
@@ -364,7 +361,7 @@ if firstInstall then
     Events.OnTickEvenPaused.Add(flusher)
     Events.OnSave.Add(flushAll)
     -- IngameState.enter (42.23.0) is the only place that fires OnGameStart, and a server
-    -- never enters it; GameServer (42.23.0, :1543) is the only place that fires
+    -- never enters it; GameServer.startServer (42.23.0) is the only place that fires
     -- OnServerStarted. The probe is refreshed on both.
     Events.OnGameBoot.Add(probeEnvironment)
     Events.OnInitGlobalModData.Add(probeEnvironment)

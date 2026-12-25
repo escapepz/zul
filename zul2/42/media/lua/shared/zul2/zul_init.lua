@@ -113,10 +113,9 @@ local function initializeZUL(force)
 end
 
 Events.OnGameBoot.Add(function()
-    -- GameServer (42.23.0, :1489-1506) loads the sandbox file and calls toLua() before it
-    -- fires OnGameBoot. A client receives its sandbox later, through
-    -- ConnectToServerState.receiveSandboxOptions, so there the first read is
-    -- OnInitGlobalModData.
+    -- GameServer.doMinimumInit (42.23.0, :1489-1506) loads the sandbox file and calls toLua()
+    -- before it fires OnGameBoot. A client receives its sandbox later, through
+    -- ConnectToServerState.receiveSandboxOptions, so there the first read is OnInitGlobalModData.
     if isServer() then
         initializeZUL()
     end
@@ -129,7 +128,7 @@ end)
 Events.OnGameStart.Add(function()
     initializeZUL(true)
 end)
--- GameServer (42.23.0, :1543) is the only place that fires OnServerStarted, and no client
+-- GameServer.startServer (42.23.0) is the only place that fires OnServerStarted, and no client
 -- runs it: this read is for a server.
 Events.OnServerStarted.Add(function()
     initializeZUL(true)

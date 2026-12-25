@@ -81,9 +81,9 @@ function ZUL.loadSandboxOptions(force)
         return
     end
 
-    -- SandboxOptions.toLua (42.23.0) writes every registered option into its group; a ZUL
-    -- group without a key, or no group at all, comes from a sandbox file written before the
-    -- option existed.
+    -- SandboxOptions.toLua (42.23.0) writes every registered option into its group, and a key
+    -- the sandbox file lacks keeps its default (SandboxOptions.fromTable): a group that is
+    -- missing, or a key that is, is not a case the engine makes as far as read.
     local globalLevel = sandboxVars.ZUL.GlobalLogLevel
     if globalLevel == nil then
         return
@@ -108,7 +108,8 @@ function ZUL.loadSandboxOptions(force)
     ZUL.sandboxOptions.printHookMode = printHookModeMap[printHookMode] or "unified"
 
     -- Names are only ever added: a forced read keeps a name that left a list, so such a
-    -- name is gone only after a restart of the game (README, "Initialization Lifecycle").
+    -- name is gone only when the Lua state is built again: the next world, or a restart of
+    -- the game (README, "Initialization Lifecycle").
     local includeMods = sandboxVars.ZUL.IncludeMods or ""
     if includeMods and includeMods ~= "" then
         for modName in string.gmatch(includeMods, "([^,]+)") do
@@ -297,8 +298,8 @@ function ZUL.fatal(modName, message, context, details)
     _log(ZUL.Level.FATAL, modName, message, context, details, false)
 end
 
---- Backward compatibility and default logging method
---- Defaults to INFO level
+--- The call of v1, kept so that mods written for ZUL 1 work unchanged: level INFO, fixed;
+--- written through print (ZUL._vanillaPrint once the hook is installed), not through ZUL.logImpl.
 function ZUL.log(modName, message, context, details)
     _log(ZUL.Level.INFO, modName, message, context, details, true)
 end
