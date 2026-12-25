@@ -83,7 +83,7 @@ mandatory (architecture, not an option).
 | Mode | Behavior |
 |---|---|
 | 1 | print → `vanillaPrint` (like vanilla) |
-| 2 | every print → buffer → `writeLog("ZUL_Prints", chunk)` — does not call attribution |
+| 2 | every print that passes the gate → buffer → `writeLog("ZUL_Prints", chunk)` — does not call attribution |
 | 3 | B walk → modID → `writeLog(modID, chunk)`; B fail/ambiguous/broken → unified sink |
 
 ### 6.2 Install & anti-recursion
@@ -162,7 +162,7 @@ mandatory (architecture, not an option).
   with 1 known modID (if it returns nil for every activated mod → the map leg is dead → PerMod itself
   degrades to unified, not silent).
 - **Passthrough:** `shouldApplySandboxSettings(modID) == false` (exclude list / include
-  list does not contain / ZUL itself) → `vanillaPrint(...)`. Unattributed/ambiguous → unified via
+  list does not contain / ZUL itself) → `vanillaPrint(line)`. Unattributed/ambiguous → unified via
   a `"ZUL.Prints"`-equivalent gate (direct global gate).
 - **Per-mod sink = `writeLog(sinkNameFor(modID), chunk)`** — F5 gives this for free: session-scoped,
   cap 10MB. [builder-check Q5 — the user's choice] **A separate sink** separates raw print from the structured log file
@@ -184,8 +184,9 @@ mandatory (architecture, not an option).
   (a dedicated one, or the server process a co-op host starts), a client and single-player load at
   `OnInitGlobalModData`, and it no longer reads at `OnInitWorld` (README, "Initialization
   Lifecycle").
-- Map-leg sanity (builder-check Q2): `getModFileReader(modID, "media/lua/shared/zul.lua",
-  false)` with the modID "zul" itself — nil → the leg is dead → PerMod degrades to unified (not silent).
+- Map-leg sanity (builder-check Q2), as built: `getModFileReader("zul2",
+  "media/lua/shared/zul2/zul.lua", false)` with the mod id of ZUL 2 itself — nil → the leg is dead
+  → PerMod degrades to unified (not silent).
 
 ### 6.6 Sandbox option plumbing (Task 1)
 
@@ -220,7 +221,7 @@ A fresh builder (general-purpose subagent) reads the doc + AGENTS.md + zul.lua/z
 
 | Q | Question | Classification | Resolution |
 |---|---|---|---|
-| Q1 | The `GlobalLogLevel` gate dies silently when a server uses an include list; does the per-mod sink have a gate? | Minor — settled (the author's call) | §6.3: the gate reads globalLogLevel directly, bypass `shouldApplySandboxSettings`; gate before attribution; excluded mod passthrough is never gated |
+| Q1 | The `GlobalLogLevel` gate dies silently when a server uses an include list; does the per-mod sink have a gate? | Minor — settled (the author's call) | §6.3: the gate reads globalLogLevel directly, bypass `shouldApplySandboxSettings`; gate before attribution when none is usable; excluded mod passthrough is never gated |
 | Q2 | What does `getActivatedMods()` return (id vs folder, casing)? Does `getModFileReader` accept that key? | Minor — settled (the author's call + probe) | §6.4/§6.5: strip `\` prefix; matching case-insensitive; sanity probe getModFileReader with "zul" at Phase 0 — nil → PerMod degrades to unified, not silent |
 | Q3 | Flush coverage outside in-game unpaused (menu/pause/MP-quit) | Minor — settled (the author's call) | §6.3: OnTickEvenPaused flusher; menu/MP-quit loses ≤ the last buffer — stated clearly in the README (limitation #4) |
 | Q4 | Probe re-run on a dedicated server (OnGameStart does not fire) | Answered (project fact) | §6.5: five events; the probe does not read the sandbox |

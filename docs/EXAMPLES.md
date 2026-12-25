@@ -99,7 +99,7 @@ local ZUL = require("zul")
 
 -- Set global log level for the mod
 ZUL.setLevel("MyComplexMod", "INFO")
--- The name ignores case, as in the sandbox lists: "mycomplexmod" is the same mod
+-- In ZUL 2 the name ignores case, as in the sandbox lists: "mycomplexmod" is the same mod
 
 Core.init()
 Database.query("players", { active = true })

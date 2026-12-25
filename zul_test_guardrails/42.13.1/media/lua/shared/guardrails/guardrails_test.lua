@@ -66,7 +66,8 @@ local function runTests()
 end
 
 -- 2. Execution Logic
--- Run late (OnInitWorld or OnGameStart) to ensure MyZULGuardrails has finished its OnGameBoot logic
+-- Run late (OnInitWorld or OnGameStart) to ensure `my_zul_guardrails.lua` has finished its
+-- OnGameBoot logic
 ---@diagnostic disable-next-line: unnecessary-if
 if Events and Events.OnInitWorld then
     Events.OnInitWorld.Add(runTests)

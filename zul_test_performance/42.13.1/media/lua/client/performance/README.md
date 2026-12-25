@@ -25,7 +25,7 @@ The stress test spams 200 `TRACE` logs every single game tick.
 
 1. In a single-player or local server environment, start it in the game: open the context menu of the world, ZUL Performance Tests, then Start heavy stress test (200 TRACE/tick). From the Lua console: `ZUL_StartStress()`.
 2. Monitor your FPS. The drop should be linear and predictable.
-3. Use `ZUL_StopStress()` in the Lua console to stop the test.
+3. The test stops by itself after 500 ticks. `ZUL_StopStress()` in the Lua console stops it sooner.
 
 ## Key Observations
 

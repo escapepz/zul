@@ -1,6 +1,6 @@
 -- media/lua/shared/guardrails/my_zul_guardrails.lua
 -- Goal: Demonstrate how to extend ZUL with guardrails using hooks (function wrapping)
--- without modifying the core ZUL.lua file.
+-- without modifying the core `zul.lua` file.
 
 local MODULE_NAME = "MyZULGuardrails"
 
