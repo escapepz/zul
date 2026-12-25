@@ -11,8 +11,6 @@ local LevelNames = {
     [60] = "FATAL",
 }
 
--- The sandbox options count the levels and the modes from 1: the refresh line names
--- those indexes, the values the user chose.
 local LevelIndexes = {
     [10] = "1",
     [20] = "2",
@@ -28,16 +26,8 @@ local ModeIndexes = {
     permod = "3",
 }
 
--- The settings as ZUL held them after the last read that found them loaded.
 local lastSnapshot
 
---- The names of a mod list (includeMods or excludeMods) sorted and joined by commas: the
---- same names give the same string whatever the order of the table. The keys are strings
---- by construction (loadSandboxOptions stores them lower-cased); tostring turns anything
---- else into a string as well, so the sort cannot raise. Never raises: what is not a table
---- gives an empty string.
---- @param mods table<string, boolean>?
---- @return string
 local function joinedNames(mods)
     if type(mods) ~= "table" then
         return ""
@@ -53,11 +43,6 @@ local function joinedNames(mods)
     return table.concat(names, ",")
 end
 
---- The four settings ZUL keeps, as strings: the sandbox indexes of the level and of the
---- print hook mode, and the two mod lists (loadSandboxOptions stores them lower-cased).
---- Never raises: every field is a string, also while the settings are not loaded.
---- @param sandbox table ZUL.sandboxOptions
---- @return table level, mode, include, exclude
 local function snapshot(sandbox)
     local level = sandbox.globalLogLevel
     local mode = sandbox.printHookMode
@@ -69,12 +54,6 @@ local function snapshot(sandbox)
     }
 end
 
---- True when two snapshots hold the same four settings. A missing snapshot never matches:
---- another mod can load the settings through ZUL.loadSandboxOptions before a read of this
---- file finds them, and ZUL has not reported them yet.
---- @param a table? the snapshot before the read
---- @param b table the snapshot after it
---- @return boolean
 local function sameSnapshot(a, b)
     return a ~= nil
         and a.level == b.level
@@ -134,9 +113,10 @@ local function initializeZUL(force)
 end
 
 Events.OnGameBoot.Add(function()
-    -- A server has the sandbox of the session before this event: a dedicated one, or the
-    -- server process a co-op host starts. A client and single-player get it later, so there
-    -- the first read is OnInitGlobalModData.
+    -- GameServer (42.23.0, :1489-1506) loads the sandbox file and calls toLua() before it
+    -- fires OnGameBoot. A client receives its sandbox later, through
+    -- ConnectToServerState.receiveSandboxOptions, so there the first read is
+    -- OnInitGlobalModData.
     if isServer() then
         initializeZUL()
     end
@@ -144,12 +124,13 @@ end)
 Events.OnInitGlobalModData.Add(function()
     initializeZUL(true)
 end)
--- Final entry check for Client and Server environments.
--- On the Server, OnGameStart will never fire (silent).
+-- IngameState.enter (42.23.0) is the only place that fires OnGameStart, and a server never
+-- enters it: this read is for a client and single-player.
 Events.OnGameStart.Add(function()
     initializeZUL(true)
 end)
--- On the Client, OnServerStarted will never fire (silent).
+-- GameServer (42.23.0, :1543) is the only place that fires OnServerStarted, and no client
+-- runs it: this read is for a server.
 Events.OnServerStarted.Add(function()
     initializeZUL(true)
 end)

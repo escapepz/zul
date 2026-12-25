@@ -1,5 +1,8 @@
 -- @author eScape <https://github.com/escapepz/ZUL>
 
+---@class ZulModule
+---@field _vanillaPrint? function
+---@field _printHookInstalled? boolean
 local ZUL = {}
 
 ZUL._VERSION = "2.0.0"
@@ -56,6 +59,15 @@ function ZUL.resolveLevel(level)
     return ZUL.Level.INFO
 end
 
+---@class ZulSandboxVars
+---@field GlobalLogLevel integer?
+---@field PrintHookMode integer?
+---@field IncludeMods string?
+---@field ExcludeMods string?
+
+---@class SandboxVars
+---@field ZUL ZulSandboxVars?
+
 --- Load sandbox options and apply settings
 --- @param force boolean? If true, re-load even if already loaded (useful for server sync)
 function ZUL.loadSandboxOptions(force)
@@ -65,13 +77,13 @@ function ZUL.loadSandboxOptions(force)
     end
 
     local sandboxVars = SandboxVars
-    ---@diagnostic disable-next-line: undefined-field
     if not sandboxVars or not sandboxVars.ZUL then
         return
     end
 
-    -- Verify we actually have values (sometimes SandboxVars exist but are empty during early boot)
-    ---@diagnostic disable-next-line: undefined-field
+    -- SandboxOptions.toLua (42.23.0) writes every registered option into its group; a ZUL
+    -- group without a key, or no group at all, comes from a sandbox file written before the
+    -- option existed.
     local globalLevel = sandboxVars.ZUL.GlobalLogLevel
     if globalLevel == nil then
         return
@@ -92,13 +104,11 @@ function ZUL.loadSandboxOptions(force)
         [2] = "unified",
         [3] = "permod",
     }
-    ---@diagnostic disable-next-line: undefined-field
     local printHookMode = sandboxVars.ZUL.PrintHookMode
     ZUL.sandboxOptions.printHookMode = printHookModeMap[printHookMode] or "unified"
 
     -- Names are only ever added: a forced read keeps a name that left a list, so such a
     -- name is gone only after a restart of the game (README, "Initialization Lifecycle").
-    ---@diagnostic disable-next-line: undefined-field
     local includeMods = sandboxVars.ZUL.IncludeMods or ""
     if includeMods and includeMods ~= "" then
         for modName in string.gmatch(includeMods, "([^,]+)") do
@@ -109,7 +119,6 @@ function ZUL.loadSandboxOptions(force)
         end
     end
 
-    ---@diagnostic disable-next-line: undefined-field
     local excludeMods = sandboxVars.ZUL.ExcludeMods or ""
     if excludeMods and excludeMods ~= "" then
         for modName in string.gmatch(excludeMods, "([^,]+)") do
@@ -202,7 +211,8 @@ local function getSide()
     end
 end
 
---- Serialize a value to string, handling tables recursively
+--- Serialize a value to string. A table prints as "{key=value, ...}", one level deep:
+--- a nested table inside it prints as "{...}".
 --- @param val any
 --- @return string
 function ZUL.serialize(val)
@@ -257,7 +267,6 @@ local function _log(level, modName, message, context, details, usePrint)
     end
 
     if usePrint then
-        ---@diagnostic disable-next-line: undefined-field
         (ZUL._vanillaPrint or print)(fullMessage)
     else
         ZUL.logImpl(modName, fullMessage)

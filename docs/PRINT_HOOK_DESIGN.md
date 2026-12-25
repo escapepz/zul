@@ -169,9 +169,9 @@ mandatory (architecture, not an option).
   of the ZUL API (`writeLog(modID)`) of the same mod — technical reason: the print file can hit the cap
   10MB recreate without dragging the structured log down with it. **Normalize file names (hardening,
   2026-11-12):** `sinkNameFor` Lua-side keeps `[A-Za-z0-9_-]` (strange characters → `_`), cap 48 characters,
-  cache per modID — ASCII-predictable file names regardless of the charset of the ZLogger PrintStream;
-  Java `FileName.sanitize` is still the last net. Two modIDs normalizing to the same key → share 1 file
-  (mixed lines, no lost log) — accepted.
+  well below Windows `MAX_PATH` for `<cache>/Logs/<ts>_<name>.txt`; cache per modID — ASCII-predictable
+  file names regardless of the charset of the ZLogger PrintStream; Java `FileName.sanitize` is still the
+  last net. Two modIDs normalizing to the same key → share 1 file (mixed lines, no lost log) — accepted.
 
 ### 6.5 Phase 0 probes
 
