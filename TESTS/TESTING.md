@@ -47,7 +47,7 @@ TESTS\vendor\lua5.1\lua5.1.exe TESTS\run.lua --strict   :: strict pass
   `zul_core_spec` derives automatically from `isServer()/isClient()` so it is green in all 3.
 - Strict pass: `PZ_STRICT=1`-equivalent via `--strict` — unknown global/event
   = error. "No Invented APIs" is enforced here.
-- Exit code: 0 pass, 1 fail, 2 zero-specs/setup. `EXPECTED_TOTAL = 84` in
+- Exit code: 0 pass, 1 fail, 2 zero-specs/setup. `EXPECTED_TOTAL = 85` in
   `TESTS/run.lua` — adding/removing a test must update that number (only when the change has been
   reviewed). lefthook pre-push runs commands 1 + 4.
 - **Mod mode** (`TESTS/run.lua` RECIPE passes `mod = <repo>/zul2`): the mod
@@ -139,7 +139,7 @@ What Gate 3 needs, how it is configured and read, its scenarios and its exit cod
 | ------------------------ | -------------------------------------------------- |
 | `run.lua`                | Consumer entry: config table -> `runner.run(cfg)`, exit code |
 | `run_gate2.cmd`          | Gate 2 launcher: javac PzKahluaRunner + run specs_gate2 on the real JAR |
-| `stubs/zul2_stubs.lua`   | zul2's own stubs (console capture, writeLog fail switch, frame stack, files leg, SandboxVars store, AddEvent for 4 events missing from the allowlist) |
+| `stubs/zul2_stubs.lua`   | zul2's own stubs (console capture, writeLog fail switch, frame stack, files leg, SandboxVars store, AddEvent for 4 events, kept although the allowlist of the testkit has them) |
 | `specs/zul_core_spec.lua`    | `zul2/zul.lua`: version, resolveLevel, formatting, sink routing, serialize, child logger |
 | `specs/zul_sandbox_spec.lua` | `zul2/zul.lua`: loadSandboxOptions state machine, shouldApplySandboxSettings, effective level |
 | `specs/zul_init_spec.lua`    | `zul2/zul_init.lua`: boot chain via `Events.X._fire()` |
@@ -169,7 +169,7 @@ Globals stubbed in addition to the core/packs of the testkit:
 | --- | --- |
 | `print` | capture + forward (`__console`) |
 | `writeLog` | capture into `_pz_logs` + fail switch |
-| `SandboxVars` | empty namespace-agnostic store (SURFACE.md D6) |
+| `SandboxVars` | empty namespace-agnostic store |
 | `getCurrentCoroutine`/`getCallframeTop`/`getCoroutineCallframeStack`/`getFilenameOfCallframe` | fake frame stack `__zul_frames` (stack/top/fail_get) |
 | `getActivatedMods` | `ArrayList` (java pack) from `__zul_files.activated` |
 | `getModFileReader` | lookup `__zul_files.readers["<modID>|<path>"]` |

@@ -45,13 +45,13 @@ no throwing into the code of the mod calling print.
 
 | # | Fact | Source |
 |---|---|---|
-| F1 | `debug` lib does not exist (`LuaManager.java:96-115,1095`) | [src] |
+| F1 | `debug` lib does not exist (`LuaManager.java:85-105,1085`) (42.23.0) | [src] |
 | F2 | **Chunkname vs prototype fields** (CORRECTED in-game run 2, 2026-11-12): `getFilenameOfCallframe` returns `prototype.filename` = `FuncState.currentfullFile` = **FULL PATH** of the form `"media/lua/shared/x.lua"` (separator `/`), NOT basename — the basename lies in `prototype.file` = `currentFile` (:1352); the chunkname basename is only the arg passed into `loadis` (:1369); null for a Java frame (:6285-6288). Evidence: run 2 gave `callframeOk=false, mapLegOk=true` when comparing directly against basename; `toString2` verbatim does `filename:replace("/", File.separator)` + check `contains("\mods\")` — only valid if filename is a path. Every comparison/probe must derive the basename (helper `basenameOf` in the hook) | [src verbatim + in-game] |
 | F3 | Callframe APIs are NOT gated by `Core.debug`, they run in production: `getCurrentCoroutine` (:3711-3714), `getCallframeTop` (:6512), `getCoroutineCallframeStack(c,n)` (:6537-6540) | [src] |
 | F4 | Thread caveat: `getCurrentCoroutine` hardcodes `LuaManager.thread` (:3713) → need to self-validate | [src] |
-| F5 | `writeLog(name, logs)` = per-name file: `<cache>/Logs/[ts]_<sanitized-name>.txt`, PrintStream **flushes each call**, does not go to console.txt, format `[dd-MM-yy HH:mm:ss.SSS] <logs> .` (multi-line goes intact as 1 record), cap 10000 KB recreate loses the old one, `FileName.sanitize` handles the characters (`LuaManager.java:7744-7747`, `LoggerManager/ZLogger`) | [src] |
+| F5 | `writeLog(name, logs)` = per-name file: `<cache>/Logs/[ts]_<sanitized-name>.txt`, PrintStream **flushes each call**, does not go to console.txt, format `[dd-MM-yy HH:mm:ss.SSS] <logs> .` (multi-line goes intact as 1 record), cap 10000 KB recreate loses the old one, `FileName.sanitize` handles the characters (`LuaManager.java:7710-7712`, `LoggerManager/ZLogger`) (42.23.0) | [src] |
 | F6 | `getFileWriter` whitelists `{ini,cfg,txt,log,json}`, itself mkdirs the parent, PrintWriter without autoFlush, **no flush() for Lua** → do not use | [src] |
-| F7 | **`LuaClosure.toString2` (located under `getLuaStackTrace`) MUTATES `PauseBuggedModList`** (`LuaClosure.java:41-69`): every mod frame → `rawset(mod.getName(), true)` → the vanilla pause-screen attaches the bugged mod flag. Tag = `Mod.getName()` = display name from `mod.info` (translation-able, ≠ ID). Two different formats: ` | MOD: <name>` (toString2) vs `(MOD:<name>)` (StackTraceElement) | [src, verbatim] |
+| F7 | **`LuaClosure.toString2` (located under `getLuaStackTrace`) MUTATES `PauseBuggedModList`** (`LuaClosure.toString2`, a class the decompiled source does not hold; under `getLuaStackTrace`, `LuaManager.java:6507` on 42.23.0): every mod frame → `rawset(mod.getName(), true)` → the vanilla pause-screen attaches the bugged mod flag. Tag = `Mod.getName()` = display name from `mod.info` (translation-able, ≠ ID). Two different formats: ` | MOD: <name>` (toString2) vs `(MOD:<name>)` (StackTraceElement) | [src, verbatim] |
 | F8 | `loadstring` is not exposed to Lua — probe `type(loadstring)` before calling | [src] |
 | F9 | `Events.OnSave` exists; `getTimestampMs`, `select` safe | [stub/src] |
 
@@ -62,7 +62,7 @@ Three ways to build attribution, the common floor is the unified sink (every app
 | Approach | Mechanism | Pros | Cons |
 |---|---|---|---|
 | **A. Parse `MOD:` from `getLuaStackTrace`** | trace string per print | short code, "native mod tag" | expensive (full-stack string every print); format was once [inference] |
-| **B. Callframe walk + lazy map** | `getCurrentCoroutine` + `getCallframeTop` + walk ≤5 frames + `getFilenameOfCallframe` → basename → map via `getModFileReader` probe | cheap (~2-6 Java calls, no string building), verified production-safe, self-validates the thread | basename collision → ambiguous → unified; ~80 lines of map code |
+| **B. Callframe walk + lazy map** | `getCurrentCoroutine` + `getCallframeTop` + a walk of at most 12 examined frames + `getFilenameOfCallframe` → basename → map via `getModFileReader` probe | cheap (~2-6 Java calls, no string building), verified production-safe, self-validates the thread | basename collision → ambiguous → unified; ~80 lines of map code |
 | **C. Hybrid probe A→B** | runtime probe chooses A, B if it fails | "A is cheap in code" if format is OK | 2 code paths + 2 failure surfaces |
 
 **Decision process (recorded in full):** the user initially chose C (hybrid) and asked to check
@@ -106,7 +106,7 @@ mandatory (architecture, not an option).
 - Format like vanilla: `tostring` each arg, join `"\t"` (`select("#", ...)`).
 - Buffer per-sink: map `sinkName → {n, lines...}`, own counter (not `#t`), reuse the table.
 - **Flush triggers (builder-check Q6 — the author's call):** the print path ONLY checks the counter
-  `n >= 100` (no Java call); the time check `getTimestampMs() - lastFlushMs >= 2000` lies
+  `n >= 100` (no Java call); the time check `now < nextFlushMs` (`FLUSH_INTERVAL_MS`, 2000 ms) lies
   **exclusively in the OnTick-flusher** → per-print costs no additional Java call beyond vanilla.
 - Flusher event: **`Events.OnTickEvenPaused`** (throttle getTimestampMs 2s, early-return when
   empty) instead of OnTick — covers pause too; [builder-check Q3] main-menu/MP-quit-to-desktop still

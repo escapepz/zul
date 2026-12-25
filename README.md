@@ -353,7 +353,7 @@ ZUL refreshes the settings at `OnInitGlobalModData`, `OnGameStart`, and `OnServe
 - When the server sends other values than the ones ZUL has, ZUL updates its configuration.
 - You will see `ZUL sandbox settings refreshed: …` in the TRACE logs when this occurs.
 
-The read is forced at each of the three events above: a change of the level or of the print hook mode made while the game runs is applied at the next of them, and `ZUL.loadSandboxOptions(true)` reads the two again whenever a mod calls it. The two mod lists are only ever added to, so a name that leaves a list stays in it for ZUL and is gone only after a restart of the game. A restart of the game is what applies everything at once, the lists included.
+The read is forced at each of the three events above: a change of the level or of the print hook mode made while the game runs is applied at the next of them, and `ZUL.loadSandboxOptions(true)` reads the two again whenever a mod calls it. The two mod lists are only ever added to, so a name that leaves a list stays in it for ZUL until the Lua state is built again: when the player leaves to the main menu and loads a world, or when the game restarts (a dedicated server: when it restarts). Leaving to the main menu and loading again, or a restart of the game, applies everything at once, the lists included.
 
 ### Effect on Early Logging
 

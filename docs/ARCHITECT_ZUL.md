@@ -45,7 +45,7 @@ ZUL respects a strict order of operations to ensure both mod authors and server 
 
 ## 4. Performance & Engineering Notes
 
-- **Diagnostic Guards**: Because PZ dynamically populates the `SandboxVars` table based on text files, static analyzers (like EmmyLua) see them as "undefined fields". ZUL uses specific suppression comments to maintain a clean linting environment while maintaining dynamic flexibility.
+- **Diagnostic Guards**: Because PZ dynamically populates the `SandboxVars` table based on text files, static analyzers (like EmmyLua) see them as "undefined fields". ZUL 2 declares the shape of the table instead (`---@class ZulSandboxVars` and `---@class SandboxVars`, at the top of `zul2/42/media/lua/shared/zul2/zul.lua`), so the analyzer stays clean without a suppression; ZUL 1 keeps suppression comments.
 - **Call Overhead**: `ZUL.new` only creates the logger and its methods; it reads no settings, making logger creation extremely cheap and safe to use in constructors.
 - **Side-Safety**: ZUL identifies its execution context (Server/Client/Single-Player) dynamically, ensuring log prefixes correctly represent where the message originated.
 

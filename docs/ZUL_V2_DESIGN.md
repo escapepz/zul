@@ -84,19 +84,20 @@ zul2/
 - First read, 2026-12-13, after the manual test: `initializeZUL` loads at `OnGameBoot` on a server
   only. In single-player the engine loads the sandbox of the save after `OnInitWorld`
   (`IsoWorld.java:1918-1923`). On a client, `OnGameBoot` fires from `Core.ResetLua`
-  (`Core.java:3576`), which `ConnectToServerState.java:126` calls as `ResetLua("client", …)`,
-  before the sandbox arrives: the sandbox comes through `receiveSandboxOptions` (`:131-135`),
-  called at `:435`. So on a client and in single-player the first read is `OnInitGlobalModData`.
-  Before the change, four lines of the world initialization went to the sink in SP in every mode
-  (manual test G1). Game versions: these lines were read on 42.22.2 on 2026-12-13;
-  `ConnectToServerState.java:126`, `:131-135` and `:435` were read again on 42.23.0 on
-  2026-12-20 and are the same there.
+  (`Core.java:3576` on 42.22.2, `:3612` on 42.23.0), which `ConnectToServerState.java:126`
+  calls as `ResetLua("client", …)`, before the sandbox arrives: the sandbox comes through
+  `receiveSandboxOptions` (`:131-135`), called at `:435`. So on a client and in single-player
+  the first read is `OnInitGlobalModData`. Before the change, four lines of the world
+  initialization went to the sink in SP in every mode (manual test G1). Game versions: these
+  lines were read on 42.22.2 on 2026-12-13; `ConnectToServerState.java:126`, `:131-135` and
+  `:435` were read again on 42.23.0 on 2026-12-20 and are the same there; `Core.java:3612` was
+  read on 42.23.0 on 2026-12-26.
 
 ### 5.2 Size-aware rotation (APPROVED — kills the 10MB recreate consequence)
-- When the engine recreates the file at >10000 KB, all the old content is lost (F9). Under print-evil (~1MB/s) the
+- When the engine recreates the file at >10000 KB, all the old content is lost (F5). Under print-evil (~1MB/s) the
   print file blows the cap every ~10-15s — ZUL must rotate proactively on its own.
 - Mechanism (zero extra Java call): each sink buffer adds `bytes += #line + 1` at append (free);
-  at flush: if `bytes >= ROTATE_BYTES (9,000,000)` → append the boundary line
+  at flush: if `bytes >= ROTATE_BYTES (8,000,000)` → append the boundary line
   `--- rotated: size limit ---` to the buffer, flush, then **rename the sink** `base .. "_" .. seq`
   (seq from 2), reset counter. The engine never recreates the ZUL file on its own.
 - Applies to both unified and per-mod sinks (counter per buffer, the structure already exists).
@@ -114,7 +115,7 @@ zul2/
 
 ### 5.3 Conflict policy (directive: "checking other hooks and WARN, no silent pass")
 - At `OnGameBoot` (after every shared file has loaded): if `print ~= hookedPrint` (someone has wrapped it after
-  ZUL during load) → **WARN once**: `[ZUL] print() was wrapped by another mod after ZUL — chain
+  ZUL during load) → **WARN once**: `[ZUL] print() was wrapped by another mod after ZUL - chain
   preserved, ZUL sink may not see all prints`. Not silent; no un-wrap.
 - A wrapper installed BEFORE ZUL: cannot be detected — the chain is still preserved (our vanillaPrint = their wrapper);
   the docs state the limitation clearly.
@@ -183,7 +184,7 @@ Currently **in-game is the ACTIVE gate** for every verification below:
 2. Dedicated server (5.6).
 3. Dual-install test: force both v1+v2 through the server ini → identity WARN appears, no double-hook
    crash; the ModSelector blocks when `incompatible=`.
-4. Rotation test: spam scenario until ≥ 9MB → boundary marker + file `_2` appear, no lines lost.
+4. Rotation test: spam scenario until ≥ 8MB → boundary marker + file `_2` appear, no lines lost.
 5. Boot fix: mode=Disabled + load-time print → console (not into the file).
 6. Latch WARN: cause a thread-mismatch (hard — accept checking via code review + unit-ish scenario).
 
