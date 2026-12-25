@@ -131,7 +131,7 @@ local function runAllCases()
         ZUL.sandboxOptions.printHookMode = "permod"
         ZUL.sandboxOptions.globalLogLevel = ZUL.Level.WARN
         return measureCase("drop", print)
-    end, "hooked permod + WARN: format+attribution run, gate DROPS all (no buffer/write)")
+    end, "hooked permod + WARN: gate DROPS all; line built first while Per Mod can attribute")
 
     if baseIt > 0 and uniIt > 0 and perIt > 0 and dropIt > 0 then
         local baseUs = baseMs * 1000 / baseIt

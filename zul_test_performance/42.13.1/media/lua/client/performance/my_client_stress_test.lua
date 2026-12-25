@@ -1,5 +1,6 @@
 -- media/lua/client/performance/my_client_stress_test.lua
--- Goal: Verify that ZUL does not introduce noticeable FPS drops, log stalls, or GC pressure when logging is extremely noisy.
+-- Goal: Verify that ZUL does not introduce noticeable FPS drops, log stalls, or GC pressure
+-- when logging is extremely noisy.
 
 local hasZUL, ZUL = pcall(require, "zul")
 ---@diagnostic disable-next-line: impossible-if, unnecessary-if
@@ -13,9 +14,8 @@ local counter = 0
 local isStressing = false
 local STRESS_LIMIT = 500 -- Auto-stop after 500 ticks
 local lastFPSValue = 0
-local pzCalendar = nil
 
-local function GetIRLTimestamp()
+local function getIRLTimestamp()
     return math.floor(os.time())
 end
 
@@ -33,7 +33,7 @@ local function stressTick()
         return
     end
 
-    local realTime = GetIRLTimestamp()
+    local realTime = getIRLTimestamp()
 
     -- simulate extreme spam: 200 lines per tick
     for i = 1, 200 do
@@ -67,7 +67,6 @@ ZUL_StartStress = function()
     logger:setLevel(ZUL.Level.TRACE)
     isStressing = true
     counter = 0
-    pzCalendar = nil
 
     ---@diagnostic disable-next-line: impossible-if, unnecessary-if
     if Events and type(Events) == "table" and Events.OnTick then
