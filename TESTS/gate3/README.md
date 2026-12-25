@@ -83,6 +83,10 @@ native libraries (`RakNet64`, `ZNetJNI64`, `ZNetNoSteam64`) are loaded with
 `System.loadLibrary` (`:34-72`) and may read a property, which the source cannot show: no run
 was made without it, so whether the server needs it is not known.
 
+The upper bound of the heap, `-Xmx3072m`, comes from one measurement: in the spike of
+2026-12-13, the first starts of the server by hand, before the harness existed (game 42.22.2),
+the working set of the server peaked at 2.5 GB.
+
 ## How to run
 
 ```bat
@@ -362,7 +366,12 @@ code 128), nothing was to end, and `java-output.log` alone keeps
    the command line of the server does (`lib/runner.mjs`). The harness cleans a folder only
    when that folder holds the marker `.gate3-home`, which it writes when
    it makes the cache dir; a cache dir that is not empty and has no marker ends the run with
-   exit code 2.
+   exit code 2. In the cache dir, the harness deletes, copies or writes nothing through a
+   symbolic link or a junction (`refuseLink` in `lib/provision.mjs`). The link is looked at
+   before the marker: a junction into a folder that holds the marker is refused too, where the
+   other order would let it through. And nothing above the cache dir is judged: the cache dir
+   itself is the one folder that is looked at on its own, for the walk up from it would go as
+   far as the root while no folder holds the marker.
 2. **ERROR lines of vanilla are not failures.** A clean start of the server logs ERROR lines of
    the engine itself. For every active mod without `media/AnimSets` and `media/actiongroups`,
    under `common/media` and under `42/media`, it logs

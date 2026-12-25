@@ -23,8 +23,6 @@ const evidence = (over = {}) => ({
     ...over,
 });
 const cfg = { strictExit: false };
-// The two shapes a Lua print has in the two files the console text is made of. The DebugLog
-// file repeats every line of the console file, with a timestamp in front and a period at the end.
 const CONSOLE_FILE = "LOG  : Lua          f:0 st:135,338,359> ";
 const DEBUG_LOG = "[13-12-26 14:56:53.052] LOG  : Lua          f:0 st:135,338,359> ";
 const bothFiles = (lines) =>

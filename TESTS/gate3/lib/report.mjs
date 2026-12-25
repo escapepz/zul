@@ -1,27 +1,31 @@
-// The report of a run (spec 7.10): a table, then every failed expectation with what was
-// expected and the lines that came closest, then the verdict.
-//
-// A result is what run.mjs keeps for one scenario:
-//   { id, lua, files, exit, seconds, result, ok, failures, closest }
-// lua, files, exit, seconds and result are the columns of the table. failures holds the
-// messages of judge. closest holds, for a failure that has lines, { failure, lines }.
-// A result passes only when its ok is true.
+/**
+ * What run.mjs keeps for one scenario. lua, files, exit, seconds and result are the columns
+ * of the table. A result passes only when its ok is true.
+ * @typedef {object} Result
+ * @property {string} id
+ * @property {string} lua the word of the verdict line, or none
+ * @property {"ok" | "FAIL"} files
+ * @property {"killed" | number | null} exit
+ * @property {number} seconds
+ * @property {"PASS" | "FAIL"} result
+ * @property {boolean} ok
+ * @property {string[]} failures the messages of judge, those of the flow in front
+ * @property {{ failure: string, lines: string[] }[]} closest for a failure that has lines
+ */
 
 const COLUMNS = ["id", "lua", "files", "exit", "seconds", "result"];
 
-// A value that is not there shows as a dash, so that the row keeps its columns.
 function show(value) {
     return value === undefined || value === null || value === "" ? "-" : String(value);
 }
 
-// A result passes only when it says so: a missing ok is not a pass.
 function passed(result) {
     return result.ok === true;
 }
 
 /**
  * @param {string} header the first line of the table, as the caller wrote it
- * @param {object[]} results one per scenario, in the order they ran
+ * @param {Result[]} results one per scenario, in the order they ran
  * @param {{ total: number, why: string } | null} [stopped] a run that stopped before its
  *   end: how many scenarios it was to run, and why it stopped. Its verdict is INCOMPLETE,
  *   whatever passed before: a run that did not run every scenario does not pass. The
@@ -50,7 +54,6 @@ export function formatReport(header, results, stopped = null) {
                 `${notRun} not run: ${stopped.why})`,
         );
     } else {
-        // PASS only for at least one result, and all of them passed.
         lines.push(
             count > 0 && count === results.length
                 ? "GATE3 VERDICT: PASS"

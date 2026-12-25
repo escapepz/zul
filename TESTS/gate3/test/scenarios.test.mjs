@@ -1,15 +1,9 @@
-// The scenario table against the flow and the judge that read it. Nothing here starts a
-// server and nothing is written to disk. The evidence of a scenario is built from the lists
-// of its own row, so a row that contradicts itself, or that the judge cannot read, fails
-// here and not after a start of the server.
-
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { judge } from "../lib/assert.mjs";
 import { iniText, sandboxText } from "../lib/provision.mjs";
 import { SCENARIOS, findScenario, withCommon } from "../lib/scenarios.mjs";
 
-// The ids in the order of spec 7.9.
 const IDS = [
     "trace-all",
     "unified-default",
@@ -32,10 +26,6 @@ const CONSOLE_NEVER = [
 ];
 const CFG = { strictExit: false };
 
-// The table of spec 7.9 a second time, apart from lib/scenarios.mjs: for each id its mods,
-// its verdict, and its sandbox as [GlobalLogLevel, PrintHookMode, IncludeMods, ExcludeMods],
-// or null where the row has none. A wrong level, mode or list in a row passes every other
-// test of this file and costs a start of the server.
 const SANDBOX_KEYS = ["GlobalLogLevel", "PrintHookMode", "IncludeMods", "ExcludeMods"];
 const PLAN = {
     "trace-all": [MODS, true, [1, 2, "", ""]],
@@ -51,10 +41,6 @@ const PLAN = {
     "v1-only": [["zul"], false, null],
 };
 
-// Part of the same table a third time, for four rows: where the probes of the suite must not
-// be, and what the file of the print hook has to be. `console` is expect.console of the row
-// as it is, where it is given; `prints` is its cell for _ZUL_Prints.txt. A row that is wrong
-// here passes every other test of this file and costs a start of the server.
 const PROBES = {
     "exclude-upper": { prints: { has: ["probe-after-start"] } },
     "exclude-lower": { prints: { has: ["probe-after-start"] } },
@@ -65,12 +51,8 @@ const PROBES = {
     },
 };
 
-// A log is read by the end of its name; the names here carry a time in front, as the engine
-// writes it: "<time>_<name>.txt".
 const fileName = (suffix) => `2026-12-14_05-29${suffix}`;
 
-// The RAW line of the suite for the sandbox of a scenario, as zul_test/check.lua prints it:
-// the raw values, the lists in quotes, the hook as a word.
 const HOOK_OF = { 1: "off", 2: "unified", 3: "permod" };
 function rawLine(sandbox) {
     const { GlobalLogLevel, PrintHookMode, IncludeMods, ExcludeMods } = sandbox;
@@ -81,9 +63,6 @@ function rawLine(sandbox) {
     );
 }
 
-// What the server leaves behind when a scenario holds exactly as its row says: every line
-// the row wants is where the row wants it, no line it forbids is anywhere, no file that must
-// not exist is there.
 function evidenceOf(row) {
     const scenario = withCommon(row);
     const lines = [...(scenario.expect.console.has ?? [])];
@@ -98,14 +77,12 @@ function evidenceOf(row) {
     return { console: lines.join("\n"), logs, verdict, forced: false };
 }
 
-// The evidence with one file holding other lines, there or not there yet.
 function withLog(evidence, suffix, lines) {
     const logs = new Map(evidence.logs);
     logs.set(fileName(suffix), lines.join("\n"));
     return { ...evidence, logs };
 }
 
-// The evidence without one file.
 function withoutLog(evidence, suffix) {
     const logs = new Map(evidence.logs);
     logs.delete(fileName(suffix));
@@ -166,8 +143,6 @@ test("every row has the keys the flow and the judge read", () => {
             linesOf(log.has ?? [], `${id}: ${suffix} has`);
             linesOf(log.lacks ?? [], `${id}: ${suffix} lacks`);
         }
-        // The judge takes the first file whose name ends with the suffix. Two suffixes of one
-        // row where one ends with the other could make it read a file for another.
         for (const a of suffixes) {
             for (const b of suffixes) {
                 if (a !== b) assert.ok(!a.endsWith(b), `${id}: "${a}" ends with "${b}"`);
@@ -265,8 +240,6 @@ test("the common expectations hold the init line for every scenario with a verdi
     for (const row of SCENARIOS) {
         const scenario = withCommon(row);
         if (row.verdict === false) {
-            // v1-only loads no zul2: it is given nothing, and it is not changed. Its own row
-            // names the init line, without the tag of the side.
             assert.equal(scenario, row);
             assert.deepEqual(
                 row.expect.logs["_ZUL.txt"].has,
@@ -293,7 +266,6 @@ test("every expectation of every row is one the judge enforces", () => {
     for (const row of SCENARIOS) {
         const scenario = withCommon(row);
         const good = evidenceOf(row);
-        // [the evidence with one thing wrong, the failure the judge must name]
         const cases = [];
         for (const wanted of scenario.expect.console.has ?? []) {
             const wrong = { ...good, console: good.console.replace(wanted, "") };
@@ -325,7 +297,6 @@ test("every expectation of every row is one the judge enforces", () => {
             cases.push([{ ...good, verdict: null }, "verdict: PASS expected, got no verdict line"]);
         }
         if (scenario.sandbox !== undefined) {
-            // The suite saw another level than the harness wrote.
             const level = scenario.sandbox.GlobalLogLevel;
             const other = (level % 6) + 1;
             const wrong = {
@@ -344,7 +315,6 @@ test("every expectation of every row is one the judge enforces", () => {
                 `${row.id}: expected "${failure}", got ${JSON.stringify(r.failures)}`,
             );
         }
-        // Each row asked for its lines, its files and its console.
         assert.ok(cases.length >= 5, `${row.id}: only ${cases.length} expectations`);
     }
 });
@@ -361,7 +331,6 @@ test("the settle text of a row is among the lines the row wants where the settle
         const scenario = withCommon(row);
         const place =
             settle.in === "console" ? scenario.expect.console : scenario.expect.logs[settle.suffix];
-        // The file of the settle can be one the row does not check: nothing to compare then.
         if (place === undefined) continue;
         assert.notEqual(
             place.exists,

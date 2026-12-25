@@ -1,18 +1,14 @@
-// The runner of the dedicated server (spec 7.7 and 7.12). One start per scenario. A run is
-// what the flow of run.mjs needs of the process: what the server wrote, a way to send it a
-// line, the promise of its end, and the way to end it. The harness writes only inside the
-// cache dir and the artifact folder of the run, and it ends only the process it started.
-// It never leaves that process behind: an interrupted or ending harness kills it first.
-
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { SetupError } from "./config.mjs";
+import { consoleFileOf, logsDirOf } from "./provision.mjs";
 import { createTailReader } from "./reader.mjs";
 
-// The Java options around cfg.javaArgs, as the plan gives them (spec 7.7). The working
-// directory is pzHome: the library path and the classpath are relative to it.
+// The Java options around cfg.javaArgs. The two properties are those of the files the game
+// ships with: the contract of the launch. The working directory is pzHome: the library path
+// and the classpath are relative to it.
 const JAVA_BEFORE = ["-Dzomboid.steam=1", "-Dzomboid.znetlog=1"];
 const JAVA_AFTER = [
     "-Djava.library.path=./win64/;./",
@@ -24,8 +20,6 @@ const JAVA_AFTER = [
 // taskkill is in System32, whether or not PATH says so.
 const TASKKILL = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
 
-// taskkill /PID <pid> /T /F: the process and its children. Says why it did not end them (the
-// message of Node, or the exit code of taskkill), or null when it did.
 function taskkillTree(pid) {
     const result = spawnSync(TASKKILL, ["/PID", String(pid), "/T", "/F"], {
         windowsHide: true,
@@ -34,11 +28,8 @@ function taskkillTree(pid) {
     return result.error?.message ?? (result.status === 0 ? null : `exit ${result.status}`);
 }
 
-// What taskkill says when there is no process with the pid any more: its exit code, 128, as
-// taskkillTree gives it. The server ended by itself in the instant before the kill.
 const TASKKILL_NOT_FOUND = "exit 128";
 
-// The exit code of a process that was interrupted: 128 + SIGINT.
 const INTERRUPTED_EXIT_CODE = 130;
 
 // The signals that interrupt the harness. Each needs a listener for as long as a server
@@ -80,8 +71,8 @@ const SETUP_SIGNALS = [
     ["GameServer.main> Exception thrown", "the server threw in main (see server-console.txt)"],
 ];
 
-// The verdict line of the suite. The word ends at its last letter: the copy of the DebugLog
-// file ends the line with a period.
+// ZLogger.writeUnsafe ends a line of the DebugLog copy with a period (ZLogger.java:75-76 of
+// 42.23.0): the word of the VERDICT line ends at its last letter.
 const VERDICT_WORD = /\[ZUL_TEST\] VERDICT (\w+)/g;
 
 /**
@@ -133,15 +124,12 @@ export function newPassword() {
     return randomBytes(8).toString("hex");
 }
 
-/** The word of the last `[ZUL_TEST] VERDICT <word>` of the console text: PASS, FAIL, SKIP. */
 function verdictOf(text) {
     let verdict = null;
     for (const match of text.matchAll(VERDICT_WORD)) verdict = match[1];
     return verdict;
 }
 
-// The name of the newest file of Logs/ whose name contains _DebugLog: the one written last,
-// then the last by name. Null while there is none.
 function newestDebugLog(logsDir) {
     let names;
     try {
@@ -158,7 +146,6 @@ function newestDebugLog(logsDir) {
         try {
             time = fs.statSync(path.join(logsDir, name)).mtimeMs;
         } catch (error) {
-            // Removed between the two calls, as a log that was rolled over: not the newest.
             if (error.code === "ENOENT") continue;
             throw error;
         }
@@ -181,8 +168,6 @@ function newestDebugLog(logsDir) {
  */
 export function createConsoleReader(consoleFile, logsDir, port) {
     const consoleReader = createTailReader(consoleFile);
-    // One reader per file. The newest DebugLog file can change; a file that is read again
-    // from its start would put every line in the text twice.
     const debugReaders = new Map();
     let consoleText = "";
     let debugText = "";
@@ -256,21 +241,17 @@ export function createConsoleReader(consoleFile, logsDir, port) {
  */
 export function createServerRunner(cfg, host = process, launch = spawn, endTree = taskkillTree) {
     const javaExe = path.join(cfg.pzHome, "jre64", "bin", "java.exe");
-    // Where the engine writes without -gui and without -coop (spec 7.1): the two paths that
-    // provision hands back.
-    const consoleFile = path.join(cfg.cacheDir, "server-console.txt");
-    const logsDir = path.join(cfg.cacheDir, "Logs");
+    const consoleFile = consoleFileOf(cfg.cacheDir);
+    const logsDir = logsDirOf(cfg.cacheDir);
 
     return {
         start(scenario) {
-            // The flow of run.mjs made the folder before it came here. A runner that is
-            // used on its own makes it too.
             const artifactDir = path.join(cfg.artifactRoot, scenario.id);
             fs.mkdirSync(artifactDir, { recursive: true });
             const outputFile = path.join(artifactDir, "java-output.log");
 
-            // New for every start: on a cache dir without an administrator, the server
-            // would stop and ask for one.
+            // A cache dir without an administrator makes the server stop and ask for a password
+            // (ServerWorldDatabase.java:709-712 of 42.23.0): the password is new for every start.
             const password = newPassword();
             const args = [
                 ...JAVA_BEFORE,
@@ -297,9 +278,6 @@ export function createServerRunner(cfg, host = process, launch = spawn, endTree 
                 throw new SetupError(`the server could not be started: ${error.message}`);
             }
 
-            // The lines of the harness and the output of the process, in java-output.log.
-            // Its listener comes with the file: a stream nobody listens to ends the harness
-            // when it fails.
             const output = fs.createWriteStream(outputFile);
             output.on("error", (error) => {
                 console.error(`GATE3: cannot write ${outputFile}: ${error.message}`);
@@ -312,8 +290,6 @@ export function createServerRunner(cfg, host = process, launch = spawn, endTree 
             };
             const note = (line) => write(`${line}\n`);
 
-            // Drained whatever becomes of the file: a process that nobody reads stops when
-            // its pipe is full.
             child.stdout.on("data", write);
             child.stderr.on("data", write);
             // A line sent to a process that ended a moment before (EPIPE): the wait for the
@@ -322,12 +298,9 @@ export function createServerRunner(cfg, host = process, launch = spawn, endTree 
 
             child.on("error", (error) => {
                 if (child.pid !== undefined) {
-                    // Not the start: the process is there, and is not to be given up on.
                     note(`[gate3] error: ${error.message}`);
                     return;
                 }
-                // The process was not started, by a java.exe that is not there or not ours to
-                // run. close comes after this one.
                 exited = true;
                 spawnError = error.message;
                 note(`[gate3] not started: ${spawnError}`);
@@ -348,7 +321,6 @@ export function createServerRunner(cfg, host = process, launch = spawn, endTree 
                 });
             });
             if (child.pid !== undefined) {
-                // The command as it ran, without the password.
                 const shown = args.map((arg, i) =>
                     args[i - 1] === "-adminpassword" ? "<not logged>" : arg,
                 );
@@ -356,21 +328,10 @@ export function createServerRunner(cfg, host = process, launch = spawn, endTree 
                 note(`[gate3] pid ${child.pid}`);
             }
 
-            // The process is there and was not seen to end: its exit event, the error of a
-            // start that failed, or the closing of its streams said so.
             const isAlive = () => !exited && child.pid !== undefined;
 
-            // The kill that taskkill did, for as long as the exit of the process is not heard
-            // of. taskkill returns before that, and till then the process is alive as far as
-            // isAlive knows: a kill asked for again in that moment is the same kill, and is
-            // answered as it was. taskkill does not run twice on one process.
             let killed = null;
 
-            // Ends the process tree, and says what happened. A process that was seen to end
-            // is left alone, its pid may be another's by now; so is one that was killed
-            // before, till its exit is heard of. One that taskkill does not find ended by
-            // itself in the instant before: nothing was to end. taskkill runs and returns
-            // before anything else happens, which is what the listeners below need.
             const end = (reason) => {
                 if (!isAlive()) return { outcome: "ended", failure: null };
                 if (killed !== null) return killed;
@@ -382,9 +343,6 @@ export function createServerRunner(cfg, host = process, launch = spawn, endTree 
                 return killed ?? { outcome: "failed", failure };
             };
 
-            // What the harness says of a kill on the error stream: one line, or nothing when
-            // there was nothing to end. A kill that failed does not say "killed": the server
-            // may still be alive, and failure says why.
             const lineOfKill = (what, { outcome, failure }) => {
                 if (outcome === "ended") return null;
                 if (outcome === "killed") {
@@ -407,7 +365,6 @@ export function createServerRunner(cfg, host = process, launch = spawn, endTree 
                 const kill = end(`the harness was interrupted by ${signal}`);
                 const line = lineOfKill(`GATE3: ${signal}`, kill);
                 console.error(line ?? `GATE3: ${signal}: no server was running`);
-                // The kill is done: nothing is left for the exit of the host to do.
                 stopListening();
                 host.exit(INTERRUPTED_EXIT_CODE);
             };
@@ -434,7 +391,6 @@ export function createServerRunner(cfg, host = process, launch = spawn, endTree 
                 pid: child.pid ?? null,
                 text: reader.text,
                 setupError() {
-                    // A process that could not be started left no console text to read.
                     if (spawnError !== null) {
                         return `the server could not be started: ${spawnError}`;
                     }
@@ -448,7 +404,6 @@ export function createServerRunner(cfg, host = process, launch = spawn, endTree 
                 exit,
                 kill(reason) {
                     const killed = end(reason);
-                    // A kill of the flow that failed says so itself: nobody else would.
                     if (killed.outcome === "failed") console.error(lineOfKill("GATE3", killed));
                     return killed;
                 },

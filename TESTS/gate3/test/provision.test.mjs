@@ -173,8 +173,6 @@ test("ensureOwnedCacheDir marks a new folder and refuses one that is not ours", 
     assert.ok(fs.existsSync(path.join(foreign, "keep.txt")));
 });
 
-// Not in a scratch folder of this file, which goes by a recursive removal: the junction is
-// removed with rmdirSync first, before anything recursive comes near the folder that holds it.
 test("ensureOwnedCacheDir refuses a junction as the cache dir, and marks nothing", (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gate3-junction-"));
     const target = path.join(dir, "target");
@@ -195,11 +193,8 @@ test("ensureOwnedCacheDir refuses a junction as the cache dir, and marks nothing
     }
 });
 
-// The folder of the scratch files goes when the last test file is done with it.
 after(() => {
     try {
         fs.rmdirSync(TMP);
-    } catch {
-        // Another test file still has its scratch files in it, or it is gone already.
-    }
+    } catch {}
 });

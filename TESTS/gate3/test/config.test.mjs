@@ -73,11 +73,8 @@ test("a flag without a value is a setup error", () => {
     assert.throws(() => parseArgs(["--port"]), /missing value for flag: --port/);
 });
 
-// The folder of the scratch files goes when the last test file is done with it.
 after(() => {
     try {
         fs.rmdirSync(UNIT);
-    } catch {
-        // Another test file still has its scratch files in it, or it is gone already.
-    }
+    } catch {}
 });

@@ -1,8 +1,3 @@
-// The configuration of the Gate 3 harness. Every value comes from the first source that
-// sets it: a flag, an environment variable, TESTS/gate3/local.config.json (local, ignored
-// by git), then the default. A value that stops the run is a SetupError: run.mjs prints
-// its message and exits with 2, after the lines of its details when it has any.
-
 import fs from "node:fs";
 import path from "node:path";
 
@@ -35,7 +30,9 @@ const VALUE_FLAGS = {
 };
 
 const DEFAULT_PORT = 16300;
-// The game port is one higher, and 65535 is the last port there is.
+// The engine takes two ports, -port and -udpport (GameServer.java:543-547 of 42.23.0; 16261
+// and 16262 by default). The harness passes port to the first and port + 1 to the second,
+// as the game port, so 65534 is the last port it takes.
 const PORT_MIN = 1024;
 const PORT_MAX = 65534;
 
@@ -55,8 +52,6 @@ export function parseArgs(argv) {
         if (Object.hasOwn(BOOLEAN_FLAGS, arg)) {
             flags[BOOLEAN_FLAGS[arg]] = true;
         } else if (Object.hasOwn(VALUE_FLAGS, arg)) {
-            // The next token is the value, even when it starts with a dash: the check of
-            // the value then says what is wrong with it.
             const value = argv[i + 1];
             if (value === undefined) {
                 throw new SetupError(`missing value for flag: ${arg}`);
@@ -72,7 +67,6 @@ export function parseArgs(argv) {
     return flags;
 }
 
-// The first value that is set. A number (the port in the local file) is taken as text.
 function first(...values) {
     for (const value of values) {
         if (typeof value === "number" && Number.isFinite(value)) return String(value);
@@ -140,7 +134,6 @@ export function loadConfig({ flags, env, repoRoot, localConfig }) {
         fresh: flags.fresh,
         cacheDir: cacheDir ?? path.join(repoRoot, ".tmp", "gate3", "cache"),
         port,
-        // The server peaked at 2.5 GB in the spike.
         javaArgs: ["-Xms512m", "-Xmx3072m"],
         filter: Array.from(flags.filter),
         list: flags.list,

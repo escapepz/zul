@@ -49,11 +49,8 @@ test("starts over when the file was deleted and written again, longer", (t) => {
     assert.equal(reader.read(), "0123456789abcdefghijklmnopqrstuvwxyz");
 });
 
-// The folder of the scratch files goes when the last test file is done with it.
 after(() => {
     try {
         fs.rmdirSync(TMP);
-    } catch {
-        // Another test file still has its scratch files in it, or it is gone already.
-    }
+    } catch {}
 });

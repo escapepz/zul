@@ -1,7 +1,3 @@
-// Everything the test server needs in its cache dir before one scenario starts (spec 7.5,
-// steps 1 to 7). The harness writes only inside the cache dir: it cleans a folder only
-// when the marker is there, and it never deletes, copies or writes through a link.
-
 import fs from "node:fs";
 import path from "node:path";
 import { SetupError, requireGameFiles } from "./config.mjs";
@@ -12,14 +8,12 @@ export const SERVER_NAME = "zul_gate3";
 const MARKER_TEXT =
     "This folder belongs to the Gate 3 harness of ZUL (TESTS/gate3). It is safe to delete.\n";
 
-// The staged item of the cache dir (spec 7.4).
 const ITEM_FOLDER = ["Workshop", "gate3", "Contents", "mods"];
 const ITEM_MODS = ["zul", "zul2"];
-// The test mods come from the source tree, in the mods folder the server always reads.
+// The test mods come from the source tree, in the mods folder of the cache dir, which the
+// server always reads (seen in every real run of 42.23.0).
 const TEST_MODS = ["zul_test", "zul_test_dep"];
-// The two folders of zul2 that the stale-build guard compares (spec 7.5, step 2).
 const GUARDED_PARTS = ["42/media", "common/media"];
-// The options of the ZUL block, in the order of spec 7.6. Any other option comes after them.
 const SANDBOX_ORDER = ["GlobalLogLevel", "IncludeMods", "ExcludeMods", "PrintHookMode"];
 
 /** The sandbox file of the server (spec 7.6): only the ZUL block, with what the scenario sets. */
@@ -78,12 +72,10 @@ export function findItemFolder(workshopOut) {
     return found[0];
 }
 
-// A read error is a setup error, with the reason as the system names it.
 function unreadable(file, error) {
     return new SetupError(`cannot read ${file}: ${error.code ?? error.message}`);
 }
 
-// Every file under dir, as a relative path with slashes.
 function listFiles(dir, base, out) {
     let entries;
     try {
@@ -117,8 +109,6 @@ function bytesOf(file) {
     }
 }
 
-// True when both paths are files with the same bytes. False when the build lacks the file:
-// that is a stale build, not an error of the harness. Any other read error is one.
 function sameBytes(source, built) {
     let stat;
     try {
@@ -145,8 +135,6 @@ export function changedFiles(sourceDir, builtDir) {
     const changed = files.filter((relative) => {
         return !sameBytes(path.join(sourceDir, relative), path.join(builtDir, relative));
     });
-    // A build folder that is not there, or is not a folder, has no file of its own: the
-    // files above already say that the build is stale.
     const built = [];
     if (fs.existsSync(builtDir) && fs.statSync(builtDir).isDirectory()) {
         listFiles(builtDir, "", built);
@@ -165,9 +153,6 @@ export function changedFiles(sourceDir, builtDir) {
     return changed.sort();
 }
 
-// The cache dir itself has to be a real folder: the harness cleans it, and the marker would
-// be written through a link into the folder it leads to. Only the cache dir is looked at:
-// refuseLink would walk up from it as far as the root while no folder holds the marker.
 function refuseLinkedCacheDir(cacheDir) {
     const stat = fs.lstatSync(cacheDir, { throwIfNoEntry: false });
     if (stat !== undefined && stat.isSymbolicLink()) {
@@ -201,10 +186,6 @@ export function ensureOwnedCacheDir(cacheDir) {
     if (!fs.existsSync(marker)) fs.writeFileSync(marker, MARKER_TEXT);
 }
 
-// A delete, a copy or a write through a link would reach outside the cache dir. So every
-// folder that exists between the target and the cache dir has to be a real folder, the
-// cache dir included. The link is checked before the marker: a link that leads to another
-// marked folder is refused too. What is above the cache dir is not ours to judge.
 function refuseLink(target) {
     let dir = target;
     for (;;) {
@@ -219,7 +200,6 @@ function refuseLink(target) {
     }
 }
 
-// The only way the harness deletes something.
 function remove(target) {
     refuseLink(target);
     fs.rmSync(target, { recursive: true, force: true });
@@ -235,8 +215,6 @@ export function mirror(src, dst) {
     fs.cpSync(src, dst, { recursive: true });
 }
 
-// The files that differ between the source tree and the built copy, in the two guarded
-// folders of zul2.
 function staleFiles(repoRoot, itemFolder) {
     const stale = [];
     for (const part of GUARDED_PARTS) {
@@ -272,8 +250,6 @@ export function requireFreshBuild(stale) {
     }
 }
 
-// What a run copies into the cache dir: the source and the destination of each folder. The
-// item comes from the source tree under --from-source, else from the built item.
 function mirrorPlan(cfg, itemFolder) {
     const itemSource = cfg.fromSource ? cfg.repoRoot : path.join(itemFolder, "Contents", "mods");
     return [
@@ -298,6 +274,16 @@ export function requireMirroredFolders(cfg, itemFolder) {
     }
 }
 
+// Without -gui and without -coop the engine writes server-console.txt and Logs/ into its
+// cache dir (seen in the real runs of 42.23.0).
+export function consoleFileOf(cacheDir) {
+    return path.join(cacheDir, "server-console.txt");
+}
+
+export function logsDirOf(cacheDir) {
+    return path.join(cacheDir, "Logs");
+}
+
 /**
  * Prepares the cache dir for one scenario: spec 7.5, steps 1 to 7. Everything that can
  * stop a run is checked before the first write.
@@ -312,7 +298,6 @@ export function provision(cfg, scenario) {
     ensureOwnedCacheDir(cfg.cacheDir);
     for (const [source, destination] of mirrorPlan(cfg, itemFolder)) mirror(source, destination);
 
-    // The only writes that are neither a delete nor a copy: guarded like the others.
     const serverDir = path.join(cfg.cacheDir, "Server");
     refuseLink(serverDir);
     fs.mkdirSync(serverDir, { recursive: true });
@@ -326,15 +311,18 @@ export function provision(cfg, scenario) {
     if (cfg.fresh) {
         remove(saveDir);
     } else {
-        // A plain session does not write map_sand.bin; its values would win over the sandbox file.
+        // The engine reads map_sand.bin when it is there, and writes its options to Lua
+        // (SandboxOptions.load, SandboxOptions.java:1009-1036 of 42.23.0), and it writes the
+        // file itself (saveCurrentGameBinFile, :741-752): one an earlier session left is
+        // removed first.
         remove(path.join(saveDir, "map_sand.bin"));
     }
 
-    const logsDir = path.join(cfg.cacheDir, "Logs");
+    const logsDir = logsDirOf(cfg.cacheDir);
     if (fs.existsSync(logsDir)) {
         for (const name of fs.readdirSync(logsDir)) remove(path.join(logsDir, name));
     }
-    const consoleFile = path.join(cfg.cacheDir, "server-console.txt");
+    const consoleFile = consoleFileOf(cfg.cacheDir);
     remove(consoleFile);
 
     return { consoleFile, logsDir, saveDir };
