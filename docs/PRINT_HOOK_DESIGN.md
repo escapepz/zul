@@ -138,7 +138,7 @@ mandatory (architecture, not an option).
   Wait: passthrough needs modID, the gate needs to come before attribution to drop early → execution: global gate
   runs first (drop every print blocked by level, including those of an excluded mod? NO — an excluded mod goes
   through passthrough vanillaPrint, skipping the gate) → the actual order: (1) if the line is already known to belong to an excluded
-  mod → passthrough; because modID is only known after attribution, the actual execution: global gate
+  mod → passthrough; because modID is only known after attribution, the planned execution: global gate
   first → attribution → if excluded → passthrough again via vanillaPrint. **These order
   details are left to the builder to finalize while keeping the semantics unchanged: an excluded mod is never gate
   dropped, and a print that does not pass the gate incurs no attribution cost. As built, the second rule

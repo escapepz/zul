@@ -77,11 +77,11 @@ that the harness makes anew for every start. The server gets `-Xms512m -Xmx3072m
 started with the Java properties `-Dzomboid.steam=1` and `-Dzomboid.znetlog=1`
 (`JAVA_BEFORE` in `lib/runner.mjs`), both from the plan of the harness. The first is the switch
 of Steam mode (`SteamUtils.java:40` of 42.23.0: Steam is on only when the value is `1`). The
-Java source of 42.23.0 reads the second nowhere; the property it reads for the network libraries
-is `zomboid.debuglibs.znet` (`:43`): with `1` it loads their debug versions. The native libraries (`RakNet64`, `ZNetJNI64`,
-`ZNetNoSteam64`) are loaded with `System.loadLibrary` (`:34-72`) and may read a property, which
-the source cannot show: no run was made without it, so whether the server needs it is not
-known.
+Java source of 42.23.0 reads the second nowhere; the property it reads for the network
+libraries is `zomboid.debuglibs.znet` (`:43`): with `1` it loads their debug versions. The
+native libraries (`RakNet64`, `ZNetJNI64`, `ZNetNoSteam64`) are loaded with
+`System.loadLibrary` (`:34-72`) and may read a property, which the source cannot show: no run
+was made without it, so whether the server needs it is not known.
 
 ## How to run
 
