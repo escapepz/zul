@@ -1,6 +1,6 @@
 # AGENTS.md — Project Zomboid Build 42 Lua modding
 
-Rules for AI agents editing this mod. Target: **PZ Build 42** (verified against `escapepz/pz_vanilla_code_base` branch `42.21.0`, decompiled Java (Zomboid Decompiler v0.3.2) + vanilla Lua. All `file:line` refs are for 42.21.0). Built with `pzstudio`.
+Rules for AI agents editing this mod. Target: **PZ Build 42** (verified against `escapepz/pz_vanilla_code_base` branch `42.23.0`, decompiled Java (Zomboid Decompiler v0.3.2) + vanilla Lua. All `file:line` refs are for 42.23.0, read again on 2026-12-26). Built with `pzstudio`.
 **Do not use Build 41 knowledge.** If a claim is not in this file and you can't verify it in the vanilla code base, say it's unverified. Don't present it as fact.
 
 Evidence tags used below:
@@ -99,7 +99,7 @@ Goal: verify APIs with the fewest tokens. **Search for keywords first, then read
 ### Sources and tools
 | # | What | Where | Check | Status |
 |---|---|---|---|---|
-| 1 | **Umbrella** Lua stubs ([PZ-Umbrella/Umbrella](https://github.com/PZ-Umbrella/Umbrella), EmmyLua `---@meta`, auto-generated) | **`.libraries/` is the Umbrella root** (a git submodule of the project, pinned at release tag `42.22.0`, one game build ahead of the vanilla source this file cites; in a new clone or worktree run `git submodule update --init --depth 1` once) | `test -f .libraries/library/events.lua` | required |
+| 1 | **Umbrella** Lua stubs ([PZ-Umbrella/Umbrella](https://github.com/PZ-Umbrella/Umbrella), EmmyLua `---@meta`, auto-generated) | **`.libraries/` is the Umbrella root** (a git submodule of the project, pinned at release tag `42.23.0`, the build of the vanilla source this file cites; in a new clone or worktree run `git submodule update --init --depth 1` once) | `test -f .libraries/library/events.lua` | required |
 | 2a | **Decompiled source** `pz_vanilla_code_base` (Java + vanilla Lua) | outside the project. **Ask the user for its location and for read permission.** | `test -f "$V/java/zombie/Lua/LuaManager.java"` | preferred |
 | 2b | **Game's vanilla Lua only** | the game install's `media/lua` (default on Windows 10: `C:\Program Files (x86)\Steam\steamapps\common\ProjectZomboid\media\lua`; Steam libraries can live elsewhere). **Ask the user to confirm the path and grant read permission.** | `test -d "$G/shared" && test -d "$G/client" && test -d "$G/server"` | fallback when the user has no decompiled source |
 | 3 | **ripgrep** `rg` | on `PATH` | `command -v rg` | required |
@@ -133,7 +133,7 @@ Variables used below: `U=.libraries/library`, `V=<pz_vanilla_code_base path the 
 2. **Then the source (logic / authority).** Read the function body, the side checks (`GameServer.server`, `GameClient.client`), and exposure (`setExposed`, `@HiddenFromLua`). Use `$V` in Mode A. In Mode B, use `$G` for Lua only. Cite `path:line` from the **source**, never from a stub.
 3. **Read only the range you found** (e.g. `sed -n 'A,Bp' file`). Don't `cat` the file.
 
-### ripgrep recipes (verified on Umbrella 42.22.0 + vanilla 42.21.0; the Umbrella half again on 2026-12-13)
+### ripgrep recipes (verified on Umbrella 42.23.0 + vanilla 42.23.0 on 2026-12-26)
 > **Gotcha:** `.libraries/` is a nested git repository: ripgrep does not apply the project's `.gitignore` inside it, and on Windows its dot name does not hide it, so `rg` run from the project root **also searches the stubs**. Pass the path explicitly when you want the stubs (`rg … .libraries/library`), and add `-g '!.libraries'` when you search the project. Don't use `-uu` on the root, because that also scans `.git` and everything else. Quote `$V`/`$G` because Windows paths contain spaces.
 ```bash
 U=.libraries/library
@@ -154,13 +154,13 @@ Useful flags: `-l` (files only), `-c` (count), `-m N` (stop after N), `-g '*.lua
 
 ### ast-grep
 For structural search (whole function or method bodies, call sites, overloads), use the **`ast-grep`** skill. For a cheap structural map of a file before you read it, use the **`ast-grep-outline`** skill. Follow those skills for syntax. Point them only at `$U`, `$V`, or `$G`.
-- Vanilla Lua defines functions in two styles: `function X:f()` and `X.f = function(...)` (e.g. `ClientCommands.OnClientCommand`, `lua/server/ClientCommands.lua:1296`). A structural query for one style misses the other, so search for both.
+- Vanilla Lua defines functions in two styles: `function X:f()` and `X.f = function(...)` (e.g. `ClientCommands.OnClientCommand`, `lua/server/ClientCommands.lua:1336`). A structural query for one style misses the other, so search for both.
 
 ---
 
 ## 0. Golden rules (read first)
 
-1. **Verify before calling** (lookup order and fail-closed rules: *Source lookup protocol* above). Before you use any Java method from Lua, check that (a) the class is in `LuaManager.Exposer.exposeAll()` (`java/zombie/Lua/LuaManager.java` ~1688–2735) and (b) the method is `public` and has no `@HiddenFromLua`. Copy the exact name and arity from the Java source.
+1. **Verify before calling** (lookup order and fail-closed rules: *Source lookup protocol* above). Before you use any Java method from Lua, check that (a) the class is in `LuaManager.Exposer.exposeAll()` (`java/zombie/Lua/LuaManager.java` ~1795–2828) and (b) the method is `public` and has no `@HiddenFromLua`. Copy the exact name and arity from the Java source.
 2. **Vanilla Lua is the reference implementation.** Before you write a pattern, grep `lua/{client,server,shared}` for how vanilla does it.
 3. **Never block the main thread.** Lua runs synchronously inside the game loop (see §4).
 4. **Assume MP.** Every feature has to work in SP, on a MP client, and on a dedicated server. Decide which side owns each piece of state *before* you write code.
@@ -199,24 +199,24 @@ In this repository (`?` is the root of the codebase):
 - `project.json` — `pzstudio` config; `.emmyrc.json` — EmmyLua analyzer (Lua 5.1, `requirePattern` for `shared`/`client`/`server`).
 
 ### 1.3 Verified engine discovery & file loading [src]
-- A mod is detected when `common/mod.info` **or** `<versionDir>/mod.info` exists. [src] `ZomboidFileSystem.java:490-495`
-- The version dir is the folder whose name parses (`"42"` → 42000, `"42.12"` → 42012) to the **highest version ≤ the running game version**, with a floor of `42.0`. [src] `ZomboidFileSystem.getModVersionDirName` :464-480, `getGameVersionIntFromName` :570-582; `ChooseGameInfo.java:39` (`minRequiredVersion = 42.0`)
-- For each `lua/<sub>`, files load from **`common/` first, then the version dir**. Vanilla files load first, sorted case-insensitively. After that comes each mod in mod-list order, with each mod's files sorted case-insensitively. Paths are stored as **lowercased relative paths** (`media/lua/client/foo.lua`) and resolved through `ZomboidFileSystem.activeFileMap`. Each relative path runs **once** (`HashSet done`). A mod file at the **same relative path as a vanilla (or other mod) file replaces it** (case-insensitive), so **never replace vanilla files** — pick unique paths like `media/lua/client/{mod_id}/...` and hook via `Events`. [src] `LuaManager.LoadDirBase` :1136-1221, `searchFolders` :1252-1264, `ZomboidFileSystem.getAbsolutePath` :376-378
-- `mod.info` keys parsed: `id=`, `name=`, `poster=`, `description=`, `require=` (comma list), `pack=`, `tiledef=`, `versionMin=`, `versionMax=`, `url=`, `modversion=`, `author=`, `icon=`, `category=`, `incompatible=`, `loadModAfter=`, `loadModBefore=`. [src] `ChooseGameInfo.java:180-329`. **Note:** most keys use `inputLine.contains("key=")`. Don't put a line like `description=... require=...` in there, because it may match the wrong key.
+- A mod is detected when `common/mod.info` **or** `<versionDir>/mod.info` exists. [src] `ZomboidFileSystem.java:509`
+- The version dir is the folder whose name parses (`"42"` → 42000, `"42.12"` → 42012) to the **highest version ≤ the running game version**, with a floor of `42.0`. [src] `ZomboidFileSystem.getModVersionDirName` :481-496, `getGameVersionIntFromName` :587-599; `Core.java:158` (`breakModGameVersion = new GameVersion(42, 0, 0, "")`; 42.21.0 held that floor in a constant of `ChooseGameInfo.java`)
+- For each `lua/<sub>`, files load from **`common/` first, then the version dir**. Vanilla files load first, sorted case-insensitively. After that comes each mod in mod-list order, with each mod's files sorted case-insensitively. Paths are stored as **lowercased relative paths** (`media/lua/client/foo.lua`) and resolved through `ZomboidFileSystem.activeFileMap`. Each relative path runs **once** (`HashSet done`). A mod file at the **same relative path as a vanilla (or other mod) file replaces it** (case-insensitive), so **never replace vanilla files** — pick unique paths like `media/lua/client/{mod_id}/...` and hook via `Events`. [src] `LuaManager.LoadDirBase` :1128-1213, `searchFolders` :1244-1257, `ZomboidFileSystem.getAbsolutePath` :386-388
+- `mod.info` keys parsed: `id=`, `name=`, `poster=`, `description=`, `require=` (comma list), `pack=`, `tiledef=`, `versionMin=`, `versionMax=`, `url=`, `modversion=`, `author=`, `icon=`, `category=`, `incompatible=`, `loadModAfter=`, `loadModBefore=`, and `renamedFromId=` (new in 42.23.0: an old id of the mod). [src] `ChooseGameInfo.java:293-426`. **Note:** most keys use `inputLine.contains("key=")`. Don't put a line like `description=... require=...` in there, because it may match the wrong key.
 - `sandbox-options.txt` is read from the version dir, falling back to `common/`. [src] `sandbox/CustomSandboxOptions.java:32-36`
 
 ### 1.4 Load order per environment [src]
 | Environment | shared | client | server |
 |---|---|---|---|
-| Main menu / SP boot | `Core.java:3972`, `GameWindow.java:996` → `LoadDirBase()` = shared + client | ✔ | — |
+| Main menu / SP boot | `Core.java:3598`, `GameWindow.java:984` → `LoadDirBase()` = shared + client | ✔ | — |
 | Entering a world (SP **and** MP client) | already loaded | already loaded | `GameLoadingState.java:148` → `LoadDirBase("server")` (**unconditional**) |
-| Dedicated server (`GameServer.doMinimumInit`) | `GameServer.java:1472` (`LoadDirBase("shared")`) | `:1473` (`LoadDirBase("client", true)` — `onlyChecksum = true`, **not executed**) | `:1474` (`LoadDirBase("server")`) |
+| Dedicated server (`GameServer.doMinimumInit`) | `GameServer.java:1479` (`LoadDirBase("shared")`) | `:1480` (`LoadDirBase("client", true)` — `onlyChecksum = true`, **not executed**) | `:1481` (`LoadDirBase("server")`) |
 
 Consequences:
 - **Effective execution order is `shared → client → server` on Client/SP, and `shared → server` on Dedicated Server** (`client` is only scanned for checksum validation on the server).
-- **`media/lua/server/*` also runs on MP clients.** Vanilla server files start with `if isClient() then return end` (e.g. `lua/server/ClientCommands.lua:1`, 33 server files use this guard). Use the same guard for server-authoritative code.
+- **`media/lua/server/*` also runs on MP clients.** Vanilla server files start with `if isClient() then return end` (e.g. `lua/server/ClientCommands.lua:1`; 31 server files start with it on 42.23.0). Use the same guard for server-authoritative code.
 - **`media/lua/client/*` does not run on a dedicated server.** Don't put anything the server needs there.
-- In SP, client and server code share **one Lua state**, and both `isClient()` and `isServer()` are `false`. [src] `LuaManager.java:3955-3973` (`isServer = GameServer.server`, `isClient = GameClient.client`, `isMultiplayer = client || server`)
+- In SP, client and server code share **one Lua state**, and both `isClient()` and `isServer()` are `false`. [src] `LuaManager.java:4073-4091` (`isServer = GameServer.server`, `isClient = GameClient.client`, `isMultiplayer = client || server`)
 
 ### 1.5 Side detection cheat-sheet
 ```lua
@@ -225,13 +225,14 @@ local MP_CLIENT   = isClient()
 local MP_SERVER   = isServer()            -- dedicated or the hosting process
 local AUTHORITY   = not isClient()        -- SP or server: may mutate world state
 ```
+42.23.0 adds the global `isServerSoftReset()`: `GameServer.server && GameServer.softReset` (`LuaManager.java:4078-4081`). A mod that keeps state across a soft reset reads it where it reads `isServer()`.
 
 ### 1.6 `require` and how `LuaManager.paths` grows [src]
 - Each `LoadDirBase(sub)` call adds `"media/lua/" + sub + "/"` to `LuaManager.paths` before loading files from that directory:
   - While loading `shared`: `paths` contains `shared/`.
   - While loading `client`: `paths` contains `shared/`, `client/`.
   - While loading `server`: `paths` contains `shared/`, `client/`, `server/`.
-- `require "Foo/Bar"` is a custom Java `@LuaMethod` (`LuaManager.GlobalObject.require`) that searches `LuaManager.paths` (only the paths registered so far), appends `.lua`, and runs the file **once** (tracked in Java-side `LuaManager.loaded`, not `package.loaded`). Later calls return the cached first return value. A recursive require logs `recursive require()` and returns `nil`. [src] `LuaManager.java:4950-4971`, `RunLua` :1329-1401
+- `require "Foo/Bar"` is a custom Java `@LuaMethod` (`LuaManager.GlobalObject.require`) that searches `LuaManager.paths` (only the paths registered so far), appends `.lua`, and runs the file **once** (tracked in Java-side `LuaManager.loaded`, not `package.loaded`). Later calls return the cached first return value. A recursive require logs `recursive require()` and returns `nil`. [src] `LuaManager.java:5085-5103`, `RunLua` :1321-1483
 - **Top-level `require` constraints by directory:**
   - `shared/` can only require `shared/` at load time.
   - `client/` can require `shared/` and `client/` at load time (`client/` **cannot** require `server/` at boot because `server/` isn't in `paths` yet).
@@ -245,8 +246,8 @@ local AUTHORITY   = not isClient()        -- SP or server: may mutate world stat
 
 ### What is reachable from Lua
 - **Global functions**: every `@LuaMethod(name="x", global=true)` in `LuaManager.GlobalObject` (e.g. `getPlayer`, `getSpecificPlayer`, `getCell`, `getGameTime`, `getSandboxOptions`, `instanceItem`, `sendClientCommand`, `sendServerCommand`, `triggerEvent`, `getTimestampMs`, `ZombRand`, `getModFileReader/Writer`, `instanceof`, `typeof`). Grep `@LuaMethod(name = "` in `LuaManager.java` to check.
-- **Classes**: only those registered with `setExposed(X.class)` in `Exposer.exposeAll()` [src] `LuaManager.java:1688+`. Exposed classes are also globals by simple name (e.g. `ArrayList.new()`, `IsoDirections.N`, `Keyboard.KEY_ESCAPE`, `LuaEventManager.AddEvent`).
-  - **Debug-only classes [src]:** `Field.class`, `Method.class`, and `Coroutine.class` are only exposed inside `if (Core.debug) { ... }`. In normal (non-debug) gameplay, you cannot use Java reflection or inspect `Coroutine` objects from Lua.
+- **Classes**: only those registered with `setExposed(X.class)` in `Exposer.exposeAll()` [src] `LuaManager.java:1795+`. Exposed classes are also globals by simple name (e.g. `ArrayList.new()`, `IsoDirections.N`, `Keyboard.KEY_ESCAPE`, `LuaEventManager.AddEvent`).
+  - **Debug-only classes [src]:** `Field.class`, `Method.class`, and `Coroutine.class` are only exposed inside `if (Core.debug) { ... }` (`LuaManager.java:2782-2785`). In normal (non-debug) gameplay, you cannot use Java reflection or inspect `Coroutine` objects from Lua.
 - Objects of **unexposed** classes are opaque userdata. Calling a method on them fails. Seen in practice [obs]: JOML `Matrix4f`, `ModelInstance`, `AnimatedModel`, `AdvancedAnimator`.
 - `@HiddenFromLua` (on methods/fields) hides individual members. [src] `java/zombie/HiddenFromLua.java`
 
@@ -259,11 +260,11 @@ local AUTHORITY   = not isClient()        -- SP or server: may mutate world stat
 
 ### Type conversions [src]
 - Lua numbers are `Double`. Converters coerce them to `int/long/float` for Java parameters. [src] `KahluaNumberConverter.java`. Integers you get back are doubles in Lua, so use `math.floor` when you need an integer key.
-- Java arrays → **1-based** Lua tables. [src] `KahluaArrayConverter.java:14` (`rawset(i + 1, ...)`)
-- Java `List/ArrayList` stay Java objects and are **0-based**: `for i = 0, list:size() - 1 do local x = list:get(i) end` (450+ vanilla uses).
+- Java arrays → **1-based** Lua tables. [src] `KahluaArrayConverter.java:33` (`rawset(i + 1, ...)`)
+- Java `List/ArrayList` stay Java objects and are **0-based**: `for i = 0, list:size() - 1 do local x = list:get(i) end` (62 such loops in the vanilla Lua of 42.23.0).
 - Java `null` ↔ Lua `nil`.
-- `instanceof(obj, "IsoPlayer")` works on exposed class simple names plus `LuaClosure`, `KahluaTableImpl`. [src] `LuaManager.java:2898-2913`
-- `typeof(x)` returns the Java/Lua type, or `t.Type` for tables that have a string `Type` (the `ISBaseObject:derive` convention). [src] `LuaManager.java:2915+`, `lua/shared/ISBaseObject.lua:9-16`
+- `instanceof(obj, "IsoPlayer")` works on exposed class simple names plus `LuaClosure`, `LuaJavaInvoker`, `KahluaTableImpl` and `PZNetKahluaTableImpl`. [src] `LuaManager.java:3025-3040`
+- `typeof(x)` returns the Java/Lua type, or `t.Type` for tables that have a string `Type` (the `ISBaseObject:derive` convention). [src] `LuaManager.java:3042+`, `lua/shared/ISBaseObject.lua:9-16`
 
 ### Before writing any Java call, check:
 ```
@@ -289,12 +290,12 @@ Kahlua2 is a Lua 5.1 VM on the JVM. Rules:
 - Prefix everything that has to be global: `MyMod = MyMod or {}`.
 - `#t` is only reliable on sequences without holes. For maps, keep your own count.
 
-### Stdlib: what vanilla actually uses (so it's safe) [src grep over `lua/`, occurrences of `name(` in 42.21.0]
+### Stdlib: what vanilla actually uses (so it's safe) [src grep over `lua/`, occurrences of `name(` in 42.23.0]
 | Use freely | Count in vanilla |
 |---|---|
-| `table.insert` / `table.remove` / `table.sort` / `table.concat` | 2064 / 61 / 117 / 6 |
+| `table.insert` / `table.remove` / `table.sort` / `table.concat` | 2065 / 60 / 117 / 6 |
 | `table.wipe(t)` (Kahlua extension: clears a table in place) | 75 |
-| `string.format` with `%s %d %.Nf %02d` | 215 |
+| `string.format` with `%s %d %.Nf %02d` | 220 |
 | `string.sub/gsub/match/find/lower/rep`, `:split()`, `string.trim` | ~many |
 | `tostring`, `tonumber`, `pairs`, `ipairs`, `unpack`, `select`, `setmetatable` | many |
 | `math.floor`, `math.fmod`, `math.min/max/abs` | many |
@@ -304,16 +305,16 @@ Kahlua2 is a Lua 5.1 VM on the JVM. Rules:
 Avoid or replace:
 | Don't | Use instead | Why |
 |---|---|---|
-| `math.random` | `ZombRand(n)` / `ZombRand(min,max)` / `ZombRandFloat(a,b)` [src `LuaManager.java:6147-6187`] | 0 vanilla uses of `math.random`; ZombRand is the game RNG |
-| `os.time` / `os.clock` / `os.*` | `getTimestampMs()`, `getTimestamp()`, `getTimeInMillis()` [src :7859-7866, :3697]; game time via `getGameTime()` | No `os.execute`/`os.remove`; `os.*` is effectively unused (1 `os.date` in vanilla) |
-| `io.*` | `getModFileReader(modId, path, create)`, `getModFileWriter(modId, path, create, append)`, `getFileReader/Writer` (Zomboid cache dir), `getFileInput/Output` [src :5162-5357] | `io.*` does not exist; Java I/O helpers are sandboxed |
+| `math.random` | `ZombRand(n)` / `ZombRand(min,max)` / `ZombRandFloat(a,b)`, and `ZombRandBetween(min,max)` (42.23.0: the same as `ZombRand(min,max)`) [src `LuaManager.java:6050-6093`] | 0 vanilla uses of `math.random`; ZombRand is the game RNG |
+| `os.time` / `os.clock` / `os.*` | `getTimestampMs()`, `getTimestamp()`, `getTimeInMillis()` [src `LuaManager.java:7765-7773`, `:3812`]; game time via `getGameTime()` | No `os.execute`/`os.remove`; `os.*` is effectively unused (1 `os.date` in vanilla) |
+| `io.*` | `getModFileReader(modId, path, create)`, `getFileReader/Writer` (Zomboid cache dir), `getFileInput/Output` [src `LuaManager.java:5189-5866`; `getModFileWriter`, which 42.21.0 had, is gone in 42.23.0] | `io.*` does not exist; Java I/O helpers are sandboxed |
 | `coroutine.*` | state machines across ticks (see §4) | 0 vanilla uses; `Coroutine` class is debug-only |
 | `pcall` around everything | use it targeted (see §7) | errors are already isolated per event callback |
-| `loadstring` | direct function references | Exists (runs in global env without sandboxing), but 0 vanilla uses in 42.21.0 (42.19.0 still had 8 in legacy context-menu glue) |
+| `loadstring` | direct function references | Exists (runs in global env without sandboxing), but 0 vanilla uses in 42.23.0 (42.19.0 still had 8 in legacy context-menu glue) |
 
 **File I/O traps [src]:**
 - All file I/O helpers enforce a `hasRelativePath` check that **blocks `..` path traversal**, preventing escape from the sandboxed cache or mod directories.
-- `getModFileReader` reads from the **version dir, then falls back to `common/`**. `getModFileWriter` writes to **`common/`**. If you write and then read the same path, you may get different files when the version dir has one.
+- `getModFileReader` reads from the **version dir, then falls back to `common/`** [src `LuaManager.java:5251-5257`]. 42.23.0 has no `getModFileWriter` any more (42.21.0 had it, writing to **`common/`**): a mod that kept a file with it needs another store, for example `getFileWriter` (the cache dir).
 
 ### Performance rules (Kahlua is an interpreter on the JVM)
 These are [inf] backed by structure: each Java call goes through the exposer/converter layer (argument conversion, overload resolution). Lua table access does not.
@@ -321,7 +322,7 @@ These are [inf] backed by structure: each Java call goes through the exposer/con
 2. **Cache globals and library functions as upvalues at file top**: `local floor, insert = math.floor, table.insert`. Lookup cost goes from global-table lookup to upvalue access. Don't do this for vanilla/other-mod Lua functions (see *Localizing functions* below).
 3. **Cache static data across calls** (script items, translations, sprite names, parsed configs). Recompute only when it changes.
    - **Do NOT cache world objects across ticks** (`IsoGridSquare`, `IsoObject`, `IsoZombie`, `InventoryItem`, `IsoPlayer`). Chunks unload, zombies get recycled, items move. Store coordinates/IDs and resolve again, and nil-check.
-   - **Do NOT cache the `SandboxVars` table at file load.** The engine replaces the global with `rawset("SandboxVars", …)` on load. [src] `SandboxOptions.java:820-835`. Read `SandboxVars.MyMod.X` when you need it, or refresh in `OnGameStart`/`OnInitGlobalModData`.
+   - **Do NOT cache the `SandboxVars` table at file load.** The engine replaces the global with `rawset("SandboxVars", …)` on load. [src] `SandboxOptions.java:833-875`. Read `SandboxVars.MyMod.X` when you need it, or refresh in `OnGameStart`/`OnInitGlobalModData`.
 4. **Avoid allocating in hot paths** (`{}` literals, string concatenation, closures inside `OnTick`/`OnPlayerUpdate`/`OnZombieUpdate`). Reuse a module-level table and clear it with `table.wipe(t)` (see *Tables on Kahlua2* below).
 5. **Build strings with `table.concat`** when looping, not `s = s .. x`.
 6. **Loops (`while`/`repeat`/`for`) are fine when bounded.** The problem is *unbounded* loops: there is no instruction limit or watchdog in the call path, and the game thread waits for your Lua to return (§4). So:
@@ -332,16 +333,16 @@ These are [inf] backed by structure: each Java call goes through the exposer/con
 
 ### Tables on Kahlua2: reuse, "rehash", localizing functions
 
-**How a table is stored [src].** A Kahlua table is a Java object that wraps a `java.util.Map`. You can see this because Java code reads `KahluaTableImpl.delegate` directly (`LuaManager.java:10464`, `vehicles/VehicleType.java:58`, `text/templating/ReplaceProviderLua.java:69`). The networked variant `PZNetKahluaTableImpl` wraps a `LinkedHashMap` (`LuaManager.java:2888`). The source for `KahluaTableImpl` and `platform.newTable()` is **not** in the repo. The points below come from `network/PZNetKahluaTableImpl.java`, which follows the same contract. Treat them as [src] for that class and [inf] for normal tables.
-- **There is no array part.** Integer keys are converted to `Double` (`rawset(int)` → `KahluaUtil.toDouble`, :189-191) and hashed like any other key. `t[1]` and `t[1.0]` are the same key.
-- **`#t` is O(log n), not O(1).** `len()` = `KahluaUtil.len(this, 0, 2*size)` (:215-217), a binary search made of map lookups. That means `table.insert(t, v)` and `t[#t+1] = v` both pay that cost on every append. In hot loops, keep your own counter: `n = n + 1; t[n] = v`.
-- **Assigning `nil` removes the key** (`rawset`: `value == null` → `delegate.remove`, :132+). If you leave holes in an "array", `#t` becomes unreliable, the same as in Lua 5.1.
-- **`pairs()` allocates.** The iterator copies `keySet().toArray()` before it walks the table (:220-223). Don't call `pairs` on a large table every tick.
+**How a table is stored [src].** A Kahlua table is a Java object that wraps a `java.util.Map`. You can see this because Java code reads `KahluaTableImpl.delegate` directly (`LuaManager.java:10329`, `vehicles/VehicleType.java:52`, `text/templating/ReplaceProviderLua.java:69`). The networked variant `PZNetKahluaTableImpl` wraps a `LinkedHashMap` (`LuaManager.java:3015`). The source for `KahluaTableImpl` and `platform.newTable()` is **not** in the repo. The points below come from `network/PZNetKahluaTableImpl.java`, which follows the same contract. Treat them as [src] for that class and [inf] for normal tables.
+- **There is no array part.** Integer keys are converted to `Double` (`rawset(int)` → `KahluaUtil.toDouble`, :192-194) and hashed like any other key. `t[1]` and `t[1.0]` are the same key.
+- **`#t` is O(log n), not O(1).** `len()` = `KahluaUtil.len(this, 0, 2*size)` (:218-220), a binary search made of map lookups. That means `table.insert(t, v)` and `t[#t+1] = v` both pay that cost on every append. In hot loops, keep your own counter: `n = n + 1; t[n] = v`.
+- **Assigning `nil` removes the key** (`rawset`: `value == null` → `delegate.remove`, :135-150). If you leave holes in an "array", `#t` becomes unreliable, the same as in Lua 5.1.
+- **`pairs()` allocates.** The iterator copies `keySet().toArray()` before it walks the table (:224). Don't call `pairs` on a large table every tick.
 
 **Table "rehash": don't port PUC-Lua tricks [src+inf].** PUC-Lua 5.1 advice like "pre-size with `{nil,nil,nil}` / `{true,true,true}`" or "avoid array/hash part rehash" doesn't apply here, because there is no array/hash split. A `nil` store is a `remove`, so it can't reserve slots. Growth and resize are handled by the Java `Map`, and Lua has no API to pre-size it. What you can actually control is **how many tables you create and how often you grow them from empty.** Reusing a table keeps the map's capacity it already grew to, so it skips both the allocation and the regrow.
 
 **Table reuse [src].**
-- `table.wipe(t)` clears in place (`wipe()` → `delegate.clear()`, :264-266). The object stays the same, so references to it stay valid. Java code reuses tables the same way (`copyTable(to, from)` calls `to.wipe()`, `LuaManager.java:1591-1596`). Vanilla wipes per-refresh buffers instead of allocating new ones (`ISUI/ISInventoryPage.lua:1554,1642,1665`, `ISUI/ISInventoryPaneContextMenu.lua:123`).
+- `table.wipe(t)` clears in place (`wipe()` → `delegate.clear()`, :268). The object stays the same, so references to it stay valid. Java code reuses tables the same way (`copyTable(to, from)` calls `to.wipe()`, `LuaManager.java:1696-1700`). Vanilla wipes per-refresh buffers instead of allocating new ones (`ISUI/ISInventoryPage.lua:1554,1642,1665`, `ISUI/ISInventoryPaneContextMenu.lua:123`).
   ```lua
   local scratch = {}                    -- module-level, private
   local function nearbyZombies(list)    -- list: java ArrayList
@@ -357,7 +358,7 @@ These are [inf] backed by structure: each Java call goes through the exposer/con
 - **Aliasing trap.** You can only reuse a scratch table if nothing else keeps a reference to it. Never store it, never put it in `getModData()`, never return it to code you don't own, and never send it in a command after you've changed it. Don't wipe tables you didn't create either: wiping a `getModData()` or `ModData.getOrCreate()` table deletes persisted data, and wiping a vanilla table breaks vanilla.
 - If a buffer once grew huge (say a one-off 100k-entry scan), replace it with `{}` afterwards. `clear()` keeps the large capacity, and clearing a big Java map costs time proportional to its capacity [inf: `java.util.HashMap`].
 - For per-frame objects (vectors, small records), use a small free-list pool instead of `{}` in `OnTick`/`OnPlayerUpdate`/`OnZombieUpdate`.
-- **Sorting.** `table.sort` works. There is also a Java global, `timSort(t, cmp)`: a stable `Arrays.sort` over `delegate.values()` that writes the result back to `1..n` (`LuaManager.java:10459-10471`, used at `ISUI/ISInventoryPane.lua:598,611`). Constraints [src `LuaManager.java:10741-10753`]:
+- **Sorting.** `table.sort` works. There is also a Java global, `timSort(t, cmp)`: a stable `Arrays.sort` over `delegate.values()` that writes the result back to `1..n` (`LuaManager.java:10324-10336`, used at `ISUI/ISInventoryPane.lua:600,613`). Constraints [src `LuaManager.java:10591-10605`, `TimSortComparator.compare`]:
   - Only use it on **pure arrays**. Values under non-integer keys get mixed in and rewritten.
   - The comparator is `cmp(a,b) == true → -1, else → 1`, and it returns `0` only when `a` equals `b` (`Objects.equals`). For two distinct elements that tie, it returns `1` in both directions. That breaks the Java comparator contract, and `Arrays.sort` may then throw `Comparison method violates its general contract` [inf: JDK behavior]. **Give it a strict ordering with a tie-break** (e.g. item ID).
   - `cmp` runs through `pcallBoolean`, so if it throws, the result counts as "false" and you get no visible error.
@@ -381,24 +382,24 @@ These are [inf] backed by structure: each Java call goes through the exposer/con
 
 ### How events work [src `java/zombie/Lua/Event.java`, `LuaEventManager.java`]
 - `Events.X.Add(fn)` appends a **LuaClosure** to an `ArrayList`. Anything that isn't a Lua function is silently ignored. **Duplicates are not deduped.** If `Add` runs twice with the same function, it fires twice. Guard with a flag or `Remove` before `Add`.
-- While a file loads with `rewriteEvents=true` (that's what `reloadLuaFile` does), `Events.X.Add/Remove` are **no-ops**. The **old** closure stays registered, so your edited handler code won't run after a hot reload. Register thin trampolines so the reload takes effect: `Events.OnTick.Add(function(...) return MyMod.onTick(...) end)`. [src] `Event.java` Add/Remove `if (LuaCompiler.rewriteEvents) return 0`, `LuaManager.java:1364,1403`
+- While a file loads with `rewriteEvents=true` (that's what `reloadLuaFile` does), `Events.X.Add/Remove` are **no-ops**. The **old** closure stays registered, so your edited handler code won't run after a hot reload. Register thin trampolines so the reload takes effect: `Events.OnTick.Add(function(...) return MyMod.onTick(...) end)`. [src] `Event.java` Add/Remove `if (LuaCompiler.rewriteEvents) return 0`, `LuaManager.java:1441,1481`
 - `Events.X.Remove(fn)` removes by **identity**. Keep a reference to the exact function; an inline anonymous function can't be removed.
 - Removing yourself while the event is running is safe (the loop adjusts its index).
 - Each callback runs in its **own protected call**. An error is logged and the next callback still runs. Your error won't break other mods, but your handler fails every time it fires and spams the log.
 - Events fired from a non-main thread are queued and run on the main thread later.
 - `triggerEvent("Name", ...)` (Lua global) and `LuaEventManager.AddEvent("MyMod_OnThing")` let you define custom events (vanilla does this in `lua/client/Foraging/ISSearchManager.lua:34`). Prefix custom event names with your mod id.
-- A misspelled `Events.OnTikc.Add` → `attempt to index nil`. Event names are case-sensitive. The full list (262 names in 42.21.0, including new `OnTileObjectAdded` and `LogLevelPerk`) is the `AddEvent("...")` calls at `LuaEventManager.java:578-839`.
+- A misspelled `Events.OnTikc.Add` → `attempt to index nil`. Event names are case-sensitive. The full list (263 names in 42.23.0, including the newer `OnTileObjectAdded` and `LogLevelPerk`) is the `AddEvent("...")` calls at `LuaEventManager.java:578-840`.
 - Debug option `SlowLuaEvents` logs `SLOW Lua event callback <file> <ms>` for callbacks over 250 ms. [src] `Event.java:32-45`, `DebugOptions.java:424`
 
 ### Tick events [src]
 | Event | Fires | Args |
 |---|---|---|
-| `OnTick` | every game-loop update while **not paused** (`IngameState.java:1522-1565`). On a dedicated server too (server runs `IngameState.update()` at `GameServer.java:1023`, lockFPS 10). Server pauses if empty + `PauseEmpty`. | `numberTicks` (double) |
-| `OnTickEvenPaused` | also while paused (`IngameState.java:1347`, `GameWindow.java:368`) | `numberTicks` |
+| `OnTick` | every game-loop update while **not paused** (`IngameState.java:1646-1647`: `onTick`, which `updateInternal` at `:1328` calls). On a dedicated server too (server runs `state.update()` at `GameServer.java:1061`, lockFPS 10). Server pauses if empty + `PauseEmpty`. | `numberTicks` (double) |
+| `OnTickEvenPaused` | also while paused (`IngameState.java:1338`, `GameWindow.java:363`) | `numberTicks` |
 | `OnRenderTick` / `OnPostRender` / `OnPreUIDraw` / `OnPostUIDraw` | per rendered frame, **client only** | — |
 | `OnPlayerUpdate` | per `IsoPlayer.update` (`IsoPlayer.java:2321`). On an MP client, only for local players. | `player` |
-| `OnZombieUpdate` | **per zombie per update** (`IsoZombie.java:3361`), which can mean hundreds of calls per tick | `zombie` |
-| `EveryOneMinute` / `EveryTenMinutes` / `EveryHours` / `EveryDays` | **in-game** time boundaries from `GameTime.update` (`GameTime.java:703-757`; `EveryDays` is fired from `advanceOneDay()`). They scale with game speed. | — |
+| `OnZombieUpdate` | **per zombie per update** (`IsoZombie.java:3365`), which can mean hundreds of calls per tick | `zombie` |
+| `EveryOneMinute` / `EveryTenMinutes` / `EveryHours` / `EveryDays` | **in-game** time boundaries from `GameTime.update` (`GameTime.java:697-751`; `EveryDays` is fired from `advanceOneDay()`). They scale with game speed. | — |
 
 There is **no `OnGameTimeUpdate` event** in B42. Don't invent event names. Grep `AddEvent("` before you use one.
 
@@ -448,14 +449,14 @@ There is **no `OnGameTimeUpdate` event** in B42. Don't invent event names. Grep 
    Keep the signature and return values. Do this only after the vanilla file has loaded (use `require` it, or wrap in `OnGameBoot`).
 2. **SP = client and server share one state.** Module tables on the "server side" are the same tables the client sees. Don't rely on client/server isolation in SP. Test both SP and dedicated.
 3. **Script/definition objects are shared per type.** For example `VehicleScript`, script `Item`. Mutating one changes every instance of that type and may persist into saves or other systems. Prefer per-instance data (`getModData()`). If you must mutate shared data, save the original value and restore it, and never re-run script "Loaded" style init per tick (it is not idempotent).
-4. **`getModData()` lazily creates a table** (`IsoObject.java:1047-1053`). `hasModData()` is true only if it's non-empty. Calling `getModData()` just to read still allocates. Use `hasModData()` first in hot paths. Always prefix your `modData` keys with your mod ID (e.g. `modData["myMod_health"] = 100`) to prevent collisions with other mods on shared objects (`IsoObject`, `InventoryItem`, `IsoGridSquare`, `GameTime`).
+4. **`getModData()` lazily creates a table** (`IsoObject.java:1079-1085`). `hasModData()` is true only if it's non-empty. Calling `getModData()` just to read still allocates. Use `hasModData()` first in hot paths. Always prefix your `modData` keys with your mod ID (e.g. `modData["myMod_health"] = 100`) to prevent collisions with other mods on shared objects (`IsoObject`, `InventoryItem`, `IsoGridSquare`, `GameTime`).
 5. **ModData persistence and sync are explicit:**
-   - `obj:getModData()` on `IsoObject` is saved with the object. To sync in MP, call `obj:transmitModData()` (client→server or server→clients) [src `IsoObject.java:5075-5085`].
-   - Item moddata: `syncItemModData(player, item)` (global) **only works on the server** [src `LuaManager.java:10314-10318`].
+   - `obj:getModData()` on `IsoObject` is saved with the object. To sync in MP, call `obj:transmitModData()` (client→server or server→clients) [src `IsoObject.java:4918-4928`].
+   - Item moddata: `syncItemModData(player, item)` (global) **only works on the server** [src `LuaManager.java:10173-10178`].
    - Global moddata: `ModData.getOrCreate(tag)` / `ModData.get` / `ModData.exists` / `ModData.remove`; `ModData.transmit(tag)` (client→server, or server→**all** clients); `ModData.request(tag)` is **client only** [src `world/moddata/ModData.java`, `GlobalModData.java:113-180`]. Initialize in `Events.OnInitGlobalModData` (vanilla `lua/client/Foraging/forageClient.lua:9`). Receive in `Events.OnReceiveGlobalModData(tag, table)` (table may be `false` if missing [src `GlobalModDataPacket.java:44-50`]).
 6. **References to Java objects die.** Squares unload, zombies are pooled and reused, items get destroyed or moved. Re-resolve them from coordinates or IDs, and nil-check.
 7. **Event registration must be idempotent.** Duplicate `Add` calls fire twice, and hot reload keeps the old closures (see §4).
-8. **Timed actions in B42 are server-authoritative when they define `complete()`.** If the action table has `complete`, the server runs it (`NetTimedAction.perform` → `complete`), and the MP client **does not** (`LuaTimedActionNew.complete`: `if (!GameClient.client)`). Without `complete`, the action uses custom remote sync [src `LuaTimedActionNew.java:79-81,165-170`, `NetTimedAction.java:130-138`]. Put world mutations in `complete()`. Keep `perform()` for client-side/UI cleanup. Base class: `lua/shared/TimedActions/ISBaseTimedAction.lua`. Mirror a vanilla action from `lua/shared/TimedActions/` (239 files under `lua/` define `:complete()`).
+8. **Timed actions in B42 are server-authoritative when they define `complete()`.** If the action table has `complete`, the server runs it (`NetTimedAction.perform` → `complete`), and the MP client **does not** (`LuaTimedActionNew.complete`: `if (!GameClient.client)`). Without `complete`, the action uses custom remote sync [src `LuaTimedActionNew.java:79-81,170-176`, `NetTimedAction.java:131-140`]. Put world mutations in `complete()`. Keep `perform()` for client-side/UI cleanup. Base class: `lua/shared/TimedActions/ISBaseTimedAction.lua`. Mirror a vanilla action from `lua/shared/TimedActions/` (240 files under `lua/` define `:complete()` on 42.23.0).
 
 ### 5.2 Vanilla OOP, TimedActions, Predicates & Localization
 - **Use `ISBaseObject:derive()` for OOP — Never Raw Metatables:**
@@ -523,7 +524,7 @@ There is **no `OnGameTimeUpdate` event** in B42. Don't invent event names. Grep 
 
 ## 6. MP sync
 
-### Commands [src `LuaManager.java:7586-7654`, `GameServer.java:2305-2335`, `GameClient.java:1057-1073`, `spnetwork/*`]
+### Commands [src `LuaManager.java:7492-7557`, `GameServer.java:2188-2242`, `GameClient.java:917-935`, `spnetwork/*`]
 ```lua
 -- client
 sendClientCommand(player, "MyMod", "doThing", { x = 1, y = 2 })   -- player must be local
@@ -568,22 +569,22 @@ Events.OnServerCommand.Add(function(module, command, args) ... end)
 ## 7. Debugging & `console.txt`
 
 - **Log files** (Zomboid user dir, e.g. `~/Zomboid/` / `C:\Users\<you>\Zomboid\`):
-  - `console.txt`: client/SP. stdout/stderr (including Lua `print`) are proxied to this file. [src `MainScreenState.java:176-180`] Size limit: `-console_dot_txt_size_kb=`.
+  - `console.txt`: client/SP. stdout/stderr (including Lua `print`) are proxied to this file. [src `MainScreenState.java:165-169`] Size limit: `-console_dot_txt_size_kb=`.
   - `coop-console.txt`: co-op host's server process [src `CoopSlave.java:37`].
-  - `server-console.txt`: dedicated server [src `ZipLogs.java:62-66`].
+  - `server-console.txt`: dedicated server [src `ZipLogs.java:63-67`].
   - The game-load error screen prints the console path [src `GameLoadingState.java:597`].
-- **Debug mode:** launch with `-debug` [src `MainScreenState.java:233`]. Then `getDebug()` / `isDebugEnabled()` return true. Gate verbose logging behind it:
+- **Debug mode:** launch with `-debug` [src `MainScreenState.java:221-222`]. Then `getDebug()` / `isDebugEnabled()` return true. Gate verbose logging behind it:
   ```lua
   local DEBUG = getDebug()
   local function log(...) if DEBUG then print("[MyMod]", ...) end end
   ```
   Always prefix logs with `[MyMod]` so you can grep for them.
 - **Reading errors:**
-  - Load-time errors log `Error found in LUA file: <path>` (syntax) or `SEVERE` with the Lua stack trace (runtime error during file execution) [src `LuaManager.java:1368-1393`]. **A file that errors at load stops executing at that line.** Everything after it (including `Events.X.Add` calls) never registers.
+  - Load-time errors log `Error found in LUA file: <path>` (syntax) or `SEVERE` with the Lua stack trace (runtime error during file execution) [src `LuaManager.java:1463-1470`]. **A file that errors at load stops executing at that line.** Everything after it (including `Events.X.Add` calls) never registers.
   - Runtime errors inside an event callback are caught per callback and logged through `ExceptionLogger` [src `Event.java`].
   - [obs] Stack frames look like `Lua((MOD:ModName)).func(file.lua:LINE)`. Grep `console.txt` for `MOD:<YourMod>` and read the exception text that comes **after** the frame lines.
-  - `getLuaStackTrace()` (global, returns ArrayList of strings) for manual traces [src `LuaManager.java:6602`].
-- **Hot reload:** `reloadLuaFile(path)` blocks relative paths (`hasRelativePath`), validates the prefix (`ZomboidFileSystem.instance.validatePrefix`), removes the file from the loaded cache, and re-runs it with `rewriteEvents=true` [src `LuaManager.java:3707-3715`]. During that run, `Events.*.Add/Remove` are ignored, so the old handlers stay registered. Use trampolines (§4) if you want reloads to pick up handler changes. Module-level state in the file is re-initialized.
+  - `getLuaStackTrace()` (global, returns ArrayList of strings) for manual traces [src `LuaManager.java:6507`].
+- **Hot reload:** `reloadLuaFile(path)` blocks relative paths (`hasRelativePath`), validates the prefix (`ZomboidFileSystem.instance.validatePrefix`), removes the file from the loaded cache, and re-runs it with `rewriteEvents=true` [src `LuaManager.java:3822-3832`]. During that run, `Events.*.Add/Remove` are ignored, so the old handlers stay registered. Use trampolines (§4) if you want reloads to pick up handler changes. Module-level state in the file is re-initialized.
 - **Profiling:** enable debug option `SlowLuaEvents` (logs callbacks > 250 ms). Each event is also profiled as `Lua - <EventName>` in `GameProfiler`.
 - Use `pcall` **around risky calls you want to recover from** (e.g. calls into other mods' APIs, optional features). Don't wrap whole handlers just to hide errors. Log the error (`if not ok then print("[MyMod] ERR", err) end`).
 - When you report an issue to the user, include the exact `console.txt` lines (frame + exception). Don't paraphrase them.
@@ -608,7 +609,7 @@ Events.OnServerCommand.Add(function(module, command, args) ... end)
 - **Reading & Runtime Rules:**
   - Read via `SandboxVars.MyMod.OptionName` or `getSandboxOptions():getOptionByName("MyMod.OptionName"):getValue()`.
   - **Never write to `SandboxVars` directly at runtime** (writes don't sync back to Java unless `updateFromLua()` is called).
-  - `CustomSandboxOptions.Reset()` clears custom options on reset; never cache option references across resets or at file load (`SandboxOptions.java:820-835`).
+  - `CustomSandboxOptions.Reset()` clears custom options on reset; never cache option references across resets or at file load (`SandboxOptions.java:833-875`).
 
 ---
 

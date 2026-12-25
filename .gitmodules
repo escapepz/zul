@@ -1,4 +1,4 @@
-# Umbrella Lua stubs: release tag 42.22.0 (no pre-release), commit c36cfa25ead83a85c564dd7359ff3c957c43675b. Install: git submodule update --init --depth 1
+# Umbrella Lua stubs: release tag 42.23.0 (no pre-release), commit ab5248fe93c448d6481fb9eda0b04f0801ef304d. Install: git submodule update --init --depth 1
 [submodule ".libraries"]
 	path = .libraries
 	url = https://github.com/PZ-Umbrella/Umbrella.git
