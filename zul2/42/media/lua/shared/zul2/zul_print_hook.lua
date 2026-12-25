@@ -373,7 +373,6 @@ if firstInstall then
     Events.OnServerStarted.Add(probeEnvironment)
 end
 
-local bootChecksRegistered = false
 local conflictWarned = false
 
 local function bootConflictCheck()
@@ -388,7 +387,4 @@ local function bootConflictCheck()
     end
 end
 
-if not bootChecksRegistered then
-    bootChecksRegistered = true
-    Events.OnGameBoot.Add(bootConflictCheck)
-end
+Events.OnGameBoot.Add(bootConflictCheck)
