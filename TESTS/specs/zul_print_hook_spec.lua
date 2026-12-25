@@ -5,9 +5,9 @@ local ZUL
 local ROOT = debug.getinfo(1, "S").source:sub(2):gsub("\\", "/"):match("^(.*)/TESTS/specs/")
 local HOOK = ROOT .. "/zul2/42/media/lua/shared/zul2/zul_print_hook.lua"
 
--- The hook reads the clock through an upvalue it captures at load, like print
--- (zul_print_hook.lua:16): every test hands it a frozen clock, and a test that
--- needs a time moves clockNow. The clock of the kit comes back after the test.
+-- The hook takes getTimestampMs as an upvalue when its file runs (zul_print_hook.lua, the line
+-- `local getTimestampMs = getTimestampMs`), so the frozen clock has to be in place before the
+-- require of before_each: a test moves clockNow, never getTimestampMs.
 local clockNow = 0
 local kitClock = getTimestampMs
 
@@ -35,8 +35,8 @@ local function resetHookState()
     _G.__zul_writeLog_fail = false
 end
 
--- The stack is the one a real run showed (verification run 5): the caller of a hooked
--- print is the 6th frame examined.
+-- The stack is the one a real run showed: the caller of a hooked print is the 6th frame
+-- examined.
 local function armAttribution()
     __zul_frames.top = 7
     __zul_frames.stack = {
@@ -142,13 +142,11 @@ describe("zul print hook", function()
             Events.OnTickEvenPaused._fire()
             expect(#_pz_logs).toBe(1)
 
-            -- 1999 ms after the write: still inside the interval of two seconds
             print("second")
             clockNow = clockNow + 1999
             Events.OnTickEvenPaused._fire()
             expect(#_pz_logs).toBe(1)
 
-            -- 2000 ms: the interval is over
             clockNow = clockNow + 1
             Events.OnTickEvenPaused._fire()
             expect(#_pz_logs).toBe(2)
@@ -239,18 +237,15 @@ describe("zul print hook", function()
             local probe = setmetatable({}, { __tostring = counted })
             setSandbox("permod", 40)
 
-            -- before the probe ran
             print(probe)
             expect(calls).toBe(0)
 
-            -- the probe failed on the map leg: the callframe leg holds
             armAttribution()
             __zul_files.readers = {}
             Events.OnGameBoot._fire()
             print(probe)
             expect(calls).toBe(0)
 
-            -- the probe failed on the callframe leg: the map leg holds
             __zul_files.readers["zul2|media/lua/shared/zul2/zul.lua"] = { zulFakeReader = true }
             __zul_frames.stack = {}
             __zul_frames.top = 0
@@ -258,7 +253,6 @@ describe("zul print hook", function()
             print(probe)
             expect(calls).toBe(0)
 
-            -- the attribution broke in the session: Per Mod is the unified path from then on.
             -- The walk runs before the gate whenever Per Mod can attribute: the latch is taken
             -- with the gate open or closed.
             armAttribution()

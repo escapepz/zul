@@ -54,7 +54,7 @@ if strict then
     RECIPE.strict = true
 end
 
-local EXPECTED_TOTAL = 84
+local EXPECTED_TOTAL = 85
 
 local res = dofile(kit .. "/src/gate1/runner.lua").run(RECIPE)
 if EXPECTED_TOTAL and res.total ~= EXPECTED_TOTAL then

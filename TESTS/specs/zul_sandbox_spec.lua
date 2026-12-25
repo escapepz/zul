@@ -178,16 +178,13 @@ describe("zul sandbox options", function()
             logger:error("kept")
 
             expect(#_pz_logs).toBe(1)
-            -- the keys of the public table are the lower-case names
             expect(ZUL.modLevels["noisymod"]).toBe(50)
             expect(ZUL.modLevels["NoisyMod"]).toBeNil()
         end)
 
         it("does not lower-case a name that is not a string", function()
             ZUL.sandboxOptions.globalLogLevel = 10
-            -- a missing name gets the default level, as before
             expect(ZUL.getEffectiveLevel(nil)).toBe(30)
-            -- a number is a key as it is, as before
             ZUL.setLevel(7, "ERROR")
             expect(ZUL.getEffectiveLevel(7)).toBe(50)
         end)

@@ -57,8 +57,9 @@ local function runTests()
     logger:info("--- Guardrails Integration Tests Finished ---")
 end
 
--- IsoWorld.init (42.23.0) fires OnInitWorld; on a server GameServer calls it after OnGameBoot,
--- so by then my_zul_guardrails.lua has hooked ZUL.serialize.
+-- IsoWorld.init (42.23.0) fires OnInitWorld; on a server GameServer.main calls it
+-- (GameServer.java:800) after OnGameBoot, so by then my_zul_guardrails.lua has hooked
+-- ZUL.serialize.
 ---@diagnostic disable-next-line: unnecessary-if
 if Events and Events.OnInitWorld then
     Events.OnInitWorld.Add(runTests)

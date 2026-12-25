@@ -8,11 +8,9 @@ end
 local format = string.format
 local getTimestampMs = getTimestampMs
 
--- The lines of one benchmark. They are logged in one loop, and the loop is timed as a whole:
--- the number is what ZUL takes for a line. Logged a hundred at a time on each game tick, as
--- before, the benchmark measured the frame rate, since its lines a second were at most 100
--- times that, whatever ZUL cost. The time comes from getTimestampMs(): os.time() moves in
--- steps of one second.
+-- One loop, timed as a whole. A batch logged on each tick would cap the rate at the batch size
+-- times the frames a second: the number would say the frame rate, not what ZUL costs. The clock
+-- is getTimestampMs(): os.time() moves in steps of one second.
 local BENCH_LINES = 5000
 
 local function runBenchmark()
@@ -30,8 +28,8 @@ local function runBenchmark()
     end
     local elapsedMs = getTimestampMs() - started
 
-    -- The clock moves in steps of one millisecond. A rate made from a loop that took none
-    -- would be made up, so there is none then.
+    -- LuaManager.getTimestampMs (42.23.0) moves in steps of one millisecond. A rate made from
+    -- a loop that took none would be made up, so there is none then.
     local linesPerSecond = elapsedMs > 0 and BENCH_LINES * 1000 / elapsedMs or nil
 
     logger:info("BenchmarkResult", {

@@ -1,8 +1,7 @@
 -- @author eScape <https://github.com/escapepz/ZUL>
 
--- zul_test/check.lua
 -- IngameState.enter (42.23.0) is the only place that fires OnGameStart, and a server never
--- enters it; GameServer (42.23.0, :1543) is the only place that fires OnServerStarted. A
+-- enters it; GameServer.startServer (42.23.0) is the only place that fires OnServerStarted. A
 -- side gets one of the two, so the suite ends on that one.
 --
 -- LuaManager.LoadDirBase (42.23.0) runs this file at load, and RunLuaInternal answers a later
@@ -10,6 +9,7 @@
 
 local hasZUL, ZUL = pcall(require, "zul")
 
+-- Through the print ZUL saved, so that the lines reach the console in every mode.
 local function emit(line)
     local vanillaPrint = type(ZUL) == "table" and ZUL._vanillaPrint or nil
     if type(vanillaPrint) == "function" then
@@ -572,7 +572,11 @@ local CORE = {
     { "C11", coreC11, "logging is on at the effective level of a name and off one step below" },
     { "C12", coreC12, "a forced reload follows a changed GlobalLogLevel, state restored" },
     { "C13", coreC13, 'the line a logger hands to the sink is "[<SIDE>] [INFO] <message>"' },
-    { "C14", coreC14, "ZUL.log follows the gate: a managed name writes nothing at WARN" },
+    {
+        "C14",
+        coreC14,
+        "at Global WARN ZUL.log writes nothing for a managed name, the line for an excluded one",
+    },
     { "C15", coreC15, "the hook is installed, and print is no longer the vanilla print" },
 }
 
@@ -614,6 +618,7 @@ Events.OnGameStart.Add(function()
 end)
 Events.OnServerStarted.Add(function()
     runBucket("OnServerStarted")
+    -- A process that was both would print the verdict here, before its OnGameStart bucket ran.
     if not isClient() then
         check.finish()
     end

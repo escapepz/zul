@@ -2,9 +2,9 @@
 
 local printAtLoad = print
 
--- pcall-require pattern (as zul_test_guardrails): the scenario must not crash when ZUL
--- is absent. A failed require does not throw in PZ - it logs and returns nil - so
--- shape-check the result instead of trusting the pcall status alone.
+-- The scenario must load without ZUL. LuaManager.GlobalObject.require (42.23.0) does not
+-- throw when the file is missing: it logs and returns nil, so the shape of the result is
+-- checked, not the pcall status alone.
 local hasZUL, ZUL = pcall(require, "zul")
 if not hasZUL or type(ZUL) ~= "table" then
     print("[zul_test] ZUL not found or invalid - scenario skipped, prints stay vanilla")

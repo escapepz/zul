@@ -68,6 +68,17 @@ describe("zul_test check", function()
         expect(consoleLine("[ZUL_TEST] PASS T00 two plus two")).toBeTruthy()
     end)
 
+    it("prints what a check is after its detail, when one is given", function()
+        local check = loadCheck()
+
+        check.that("T01", true, "detail", "what it is")
+        check.that("T02", true, "detail")
+
+        expect(consoleLine("[ZUL_TEST] PASS T01 detail -- what it is")).toBeTruthy()
+        expect(consoleLine("[ZUL_TEST] PASS T02 detail")).toBeTruthy()
+        expect(consoleLine("PASS T02 detail --")).toBeNil()
+    end)
+
     it("ends with FAIL when a scenario check fails", function()
         local check = loadCheck()
         check.addScenario("OnGameStart", function()
@@ -114,13 +125,11 @@ describe("zul_test check", function()
     it("ends the suite once when both finish events fire after OnInitGlobalModData", function()
         local check = loadCheck()
         threePassingScenarios(check, FINISH_EVENT)
-        -- A scenario of the bucket that runs before the end, on every side.
         check.addScenario("OnInitGlobalModData", function()
             check.that("S0", true, "zero")
         end)
-        -- IngameState.enter (42.23.0) is the only place that fires OnGameStart, and a server
-        -- never enters it; GameServer (42.23.0, :1543) is the only place that fires
-        -- OnServerStarted. The other finish event fires on no side and must change nothing.
+        -- The game fires the other finish event on no side (FINISH_EVENT): fired here, it must
+        -- change nothing.
         local other = FINISH_EVENT == "OnGameStart" and "OnServerStarted" or "OnGameStart"
 
         Events.OnInitGlobalModData._fire()
@@ -212,7 +221,6 @@ describe("zul_test check", function()
         expect(check.expectedLevel("OtherMod")).toBe(10)
         expect(check.expectedLevel("NeverListed")).toBe(30)
 
-        -- a level of its own is found under the lower-case key, whatever the case asked in
         ZUL.setLevel("NoisyMod", "ERROR")
         expect(check.expectedLevel("noisymod")).toBe(50)
         expect(check.expectedLevel("NOISYMOD")).toBe(50)
