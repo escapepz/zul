@@ -1,18 +1,9 @@
--- zul_print_hook_spec.lua — zul2/zul_print_hook.lua: install identity, mode
--- dispatch, the global level gate, the identity mismatch, buffering/flush/rotation,
--- a failing writeLog, per-mod attribution (Mechanism B) and the boot conflict check.
---
--- Mod mode (reset_per_test): the runner wipes the contract-require cache and
--- clears all Events listeners before EVERY test, so module state is fresh per
--- test — buffers, the attribution latch, the degrade notice and the
--- basename/sink caches never carry over. Nothing re-executes automatically:
--- before_each restores the pristine console-capture print BEFORE re-requiring
--- the hook (it captures print at require time), so each test's fresh module
--- wraps print exactly once (chain depth 1) around the capture.
-
 -- Re-captured in before_each: mod mode wipes the contract-require cache per
 -- test, so a file-top capture would go stale after the first reset.
 local ZUL
+
+local ROOT = debug.getinfo(1, "S").source:sub(2):gsub("\\", "/"):match("^(.*)/TESTS/specs/")
+local HOOK = ROOT .. "/zul2/42/media/lua/shared/zul2/zul_print_hook.lua"
 
 -- The hook reads the clock through an upvalue it captures at load, like print
 -- (zul_print_hook.lua:16): every test hands it a frozen clock, and a test that
@@ -44,9 +35,8 @@ local function resetHookState()
     _G.__zul_writeLog_fail = false
 end
 
--- Arms the Phase 0 probe the way the real hook needs it: a hook-owned stack
--- with the caller 6 examined frames deep (verification run 5) and the map leg
--- holding both the zul2 self-reader and the caller's mod file.
+-- The stack is the one a real run showed (verification run 5): the caller of a hooked
+-- print is the 6th frame examined.
 local function armAttribution()
     __zul_frames.top = 7
     __zul_frames.stack = {
@@ -79,18 +69,11 @@ end
 
 describe("zul print hook", function()
     before_each(function()
-        -- Fresh module per test: re-capture ZUL first (fresh instance shared
-        -- with the hook's internal require("zul") via the cache), restore the
-        -- pristine console-capture print BEFORE the hook re-require, reset
-        -- state, then re-require the hook LAST so it wraps the pristine
-        -- capture exactly once (chain depth 1 per test).
         ZUL = require("zul")
         print = __print_capture
         clockNow = 0
         getTimestampMs = frozenClock
         resetHookState()
-        -- stale SandboxVars from earlier suites make every fire re-run
-        -- loadSandboxOptions and overwrite the mode this suite sets
         _G.SandboxVars = {}
         table.wipe(_pz_logs)
         table.wipe(__console)
@@ -305,7 +288,6 @@ describe("zul print hook", function()
         it("normalizes mod IDs into safe sink names", function()
             armAttribution()
             setSandbox("permod")
-            -- fresh basename: basenameCache["init.lua"] is already resolved
             __zul_frames.stack[1] = { filename = "media/lua/client/otherdir/thing.lua" }
             __zul_files.activated = { "my Mod!2" }
             __zul_files.readers["my Mod!2|media/lua/client/thing.lua"] = { zulFakeReader = true }
@@ -426,16 +408,12 @@ describe("zul print hook", function()
         it("latches on a hook-less stack, warns once and routes unified", function()
             armAttribution()
             setSandbox("permod")
-            -- stack without any hook frame: the walk finds a non-hook basename
-            -- before seeing the hook -> sawHook false -> latch
             __zul_frames.top = 1
             __zul_frames.stack = { [0] = { filename = "media/lua/client/mymod/init.lua" } }
 
             print("x")
             Events.OnSave._fire()
 
-            -- buffers are per-test fresh, so the unified sink is always the
-            -- exact base category (rotation only happens within one test)
             local warnCount = 0
             local unifiedLines = {}
             for _, entry in ipairs(_pz_logs) do
@@ -450,7 +428,6 @@ describe("zul print hook", function()
             expect(#unifiedLines).toBe(1)
             expect(unifiedLines[1]:find("\nx", 1, true)).toBeTruthy()
 
-            -- post-latch: prints keep flowing unified with no duplicate warning
             print("y")
             Events.OnSave._fire()
             __zul_frames.fail_get = true
@@ -496,6 +473,26 @@ describe("zul print hook", function()
             print = hooked
             Events.OnGameBoot._fire()
             expect(countConsole("print() was wrapped by another mod")).toBe(1)
+        end)
+
+        it("warns when the module is already flagged and a stale hook owns print", function()
+            local hooked = print
+            local staleHook = function(...)
+                return __print_capture(...)
+            end
+            ZUL._printHookInstalled = true
+            ZUL._vanillaPrint = __print_capture
+            print = staleHook
+
+            Events.OnGameBoot._fire()
+            table.wipe(__console)
+
+            assert(loadfile(HOOK))()
+            Events.OnGameBoot._fire()
+
+            expect(print).toBe(staleHook)
+            expect(countConsole("print() was wrapped by another mod")).toBe(1)
+            print = hooked
         end)
     end)
 

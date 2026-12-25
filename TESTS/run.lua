@@ -1,14 +1,3 @@
--- zul/TESTS/run.lua — one-file pz_lua_testkit integration shim.
--- Resolves the testkit the way the reference shim does: node_modules first
--- (installed via `pnpm add -D pz_lua_testkit` from the npm registry), then
--- clone/sibling candidates; declares zul2's RECIPE; runs it; maps the result
--- to exit codes.
--- The Lua 5.1 interpreter is LOCAL ONLY (never committed) — see TESTING.md,
--- section "Requirements".
---
--- Usage (from the repo root):
---   TESTS\vendor\lua5.1\lua5.1.exe TESTS\run.lua [--strict] [sp|client|server]
-
 local ROOT = debug.getinfo(1, "S").source:sub(2):gsub("\\", "/"):match("^(.*)/TESTS/") or "."
 
 local function find_testkit()
@@ -42,9 +31,6 @@ if not kit then
     os.exit(2)
 end
 
--- zul2 is a nested mod dir, so specs are passed explicitly (the mod loader's
--- default TESTS lookup would target zul2/TESTS, which we deliberately do not
--- use — keeps the mod dir clean for workshop packaging).
 local RECIPE = {
     mod = ROOT .. "/zul2",
     stub_packs = { "java" },
@@ -53,7 +39,6 @@ local RECIPE = {
     reset_per_test = true,
 }
 
--- ctx matrix (stub core reads the context once at load) + strict sweep.
 local ctx, strict = nil, nil
 for _, a in ipairs(arg) do
     if a == "--strict" then
@@ -69,8 +54,7 @@ if strict then
     RECIPE.strict = true
 end
 
--- exact-total pin: fails when a spec is lost or the wrong suite runs.
-local EXPECTED_TOTAL = 83
+local EXPECTED_TOTAL = 84
 
 local res = dofile(kit .. "/src/gate1/runner.lua").run(RECIPE)
 if EXPECTED_TOTAL and res.total ~= EXPECTED_TOTAL then

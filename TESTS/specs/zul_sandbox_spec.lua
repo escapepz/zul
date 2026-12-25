@@ -1,6 +1,3 @@
--- zul_sandbox_spec.lua — zul2/zul.lua: loadSandboxOptions state machine and
--- shouldApplySandboxSettings filtering.
-
 -- Re-captured in before_each: mod mode wipes the contract-require cache per
 -- test, so a file-top capture would go stale after the first reset.
 local ZUL
@@ -32,7 +29,6 @@ describe("zul sandbox options", function()
         end)
 
         it("stays unloaded when GlobalLogLevel is missing", function()
-            -- early-boot shape: the namespace exists but the store is empty
             SandboxVars.ZUL = {}
             ZUL.loadSandboxOptions()
             expect(ZUL.sandboxOptions.loaded).toBe(false)

@@ -1,9 +1,3 @@
--- Gate 2 only: print hook smoke on the real VM. Flush behavior is asserted
--- in the Gate 1 suite; here we prove that the hook survives real dispatch
--- without erroring, the identity mismatch as far as a spec can see it, and
--- that no real sink flush happens (OnSave and OnTickEvenPaused are never
--- fired).
-
 local ZUL = require("zul")
 
 describe("gate2 print hook smoke", function()

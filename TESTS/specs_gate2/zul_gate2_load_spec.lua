@@ -1,7 +1,3 @@
--- Gate 2 only: zul2 auto-executed on the real Kahlua VM via PzKahluaRunner
--- --mod (TESTS/run_gate2.cmd). Never fires OnSave/OnTickEvenPaused, so the
--- print hook's load-captured real writeLog is never flushed to real files.
-
 local ZUL = require("zul")
 
 describe("gate2 mod load parity", function()

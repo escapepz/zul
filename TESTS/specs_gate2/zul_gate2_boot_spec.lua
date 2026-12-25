@@ -1,10 +1,3 @@
--- Gate 2 only: boot chain on the real VM (real globals, real load order).
--- Since testkit 0.2.1 wires LuaManager.thread, triggerEvent dispatches for
--- real; before that the dispatch suite was impossible (events queued
--- forever). Framework logs are captured by overriding the global writeLog
--- (ZUL.logImpl reads it at call time); the print hook's load-captured
--- writeLog stays untouched because OnSave/OnTickEvenPaused are never fired.
-
 local ZUL = require("zul")
 
 describe("gate2 boot chain via direct API", function()

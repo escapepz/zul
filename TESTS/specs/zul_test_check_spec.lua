@@ -1,13 +1,8 @@
--- zul_test_check_spec.lua — zul_test/42/media/lua/shared/zul_test/check.lua:
--- the registry, the core checks and the verdict of the zul_test suite. The
--- checker is not on the require path of the mod under test, so it is loaded by
--- its path, the way run.lua finds the testkit.
-
 local ROOT = debug.getinfo(1, "S").source:sub(2):gsub("\\", "/"):match("^(.*)/TESTS/specs/")
 local CHECK = ROOT .. "/zul_test/42/media/lua/shared/zul_test/check.lua"
 local SIDE = isServer() and "server" or (isClient() and "client" or "sp")
--- The event that ends the suite on this side: OnServerStarted on a server, where
--- OnGameStart never fires; OnGameStart everywhere else.
+-- IngameState.enter (42.23.0) is the only place that fires OnGameStart, and a server never
+-- enters it: the suite of a server ends on OnServerStarted, everywhere else on OnGameStart.
 local FINISH_EVENT = isServer() and "OnServerStarted" or "OnGameStart"
 
 local ZUL
@@ -31,7 +26,6 @@ local function consoleLine(fragment)
     return nil
 end
 
--- The number of captured console lines that hold the fragment.
 local function consoleCount(fragment)
     local count = 0
     for _, line in ipairs(__console) do
@@ -124,8 +118,9 @@ describe("zul_test check", function()
         check.addScenario("OnInitGlobalModData", function()
             check.that("S0", true, "zero")
         end)
-        -- The finish event of this side ends the suite. The other one fires after it: it
-        -- does so on no side of the engine, and must change nothing.
+        -- IngameState.enter (42.23.0) is the only place that fires OnGameStart, and a server
+        -- never enters it; GameServer (42.23.0, :1543) is the only place that fires
+        -- OnServerStarted. The other finish event fires on no side and must change nothing.
         local other = FINISH_EVENT == "OnGameStart" and "OnServerStarted" or "OnGameStart"
 
         Events.OnInitGlobalModData._fire()
@@ -226,8 +221,6 @@ describe("zul_test check", function()
     it("C09 holds when a list names the framework and its logger has a level of its own", function()
         _G.SandboxVars.ZUL.ExcludeMods = "zul"
         local check = loadCheck()
-        -- The framework's own logger has a level in a session (initializeZUL sets TRACE):
-        -- it wins over the sandbox, the rule C07 pins.
         ZUL.setLevel("ZUL", "TRACE")
 
         Events[FINISH_EVENT]._fire()

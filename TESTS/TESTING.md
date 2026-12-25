@@ -19,10 +19,11 @@ timing) belongs to gate 2 and in-game (`zul_test` mod).
   `pnpm add -D -E pz_lua_testkit@<version>` (repo already public, package already
   published: dist-tag `latest` = `0.2.1-rc.202611211738`, `next` =
   `0.3.1-rc.202612130012`).
-  `TESTS/run.lua` resolves via the first candidate
-  `node_modules/pz_lua_testkit` — does not use `PZ_TESTKIT`, does not link a folder
-  outside. Exact pin (`-E`) for RC: a range with a prerelease only matches the same tuple
-  `[major,minor,patch]`, does not automatically jump up to the final version.
+  `TESTS/run.lua` takes the first candidate that holds `src/gate1/runner.lua`:
+  `PZ_TESTKIT` when the variable is set, then `node_modules/pz_lua_testkit`, then the
+  folder `../pz_lua_testkit` next to the repository. Exact pin (`-E`) for RC: a range with a
+  prerelease only matches the same tuple `[major,minor,patch]`, does not automatically jump
+  up to the final version.
 - Pin dependency: `pz_lua_testkit@0.3.1-rc.202612130012` @ 2026-12-13 (npm
   `next`; the only change over 0.2.1 is that `check_globals` fails when it cannot scan
   its target, and this repository does not run `check_globals`. In 0.2.1, over 0.1.2: Gate 2 wires
@@ -46,7 +47,7 @@ TESTS\vendor\lua5.1\lua5.1.exe TESTS\run.lua --strict   :: strict pass
   `zul_core_spec` derives automatically from `isServer()/isClient()` so it is green in all 3.
 - Strict pass: `PZ_STRICT=1`-equivalent via `--strict` — unknown global/event
   = error. "No Invented APIs" is enforced here.
-- Exit code: 0 pass, 1 fail, 2 zero-specs/setup. `EXPECTED_TOTAL = 83` in
+- Exit code: 0 pass, 1 fail, 2 zero-specs/setup. `EXPECTED_TOTAL = 84` in
   `TESTS/run.lua` — adding/removing a test must update that number (only when the change has been
   reviewed). lefthook pre-push runs commands 1 + 4.
 - **Mod mode** (`TESTS/run.lua` RECIPE passes `mod = <repo>/zul2`): the mod
@@ -152,7 +153,7 @@ What Gate 3 needs, how it is configured and read, its scenarios and its exit cod
 ## Mocking Strategy
 
 - **Clean-room, do not copy game Lua.** The stub is sized only to the exact call sites of
-  zul2; each section in `zul2_stubs.lua` quotes the source line as evidence.
+  zul2.
 - **No Invented APIs**: only stub the globals that zul2 really reads; strict pass will
   trap every global/event outside the list.
 - `writeLog` writes to `_pz_logs` (the capture stub of the testkit core), additionally overrides

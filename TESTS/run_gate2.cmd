@@ -1,8 +1,4 @@
 @echo off
-rem Gate 2 launcher: compiles PzKahluaRunner against the local projectzomboid.jar
-rem and runs TESTS\specs_gate2 on the real Kahlua VM. Requires a local JDK and
-rem a Project Zomboid install (projectzomboid.jar + stdlib.lua). Dev-time only.
-rem PZ_HOME overrides the install dir; extra args forward to PzKahluaRunner.
 if "%PZ_HOME%"=="" set "PZ_HOME=C:\Program Files (x86)\Steam\steamapps\common\ProjectZomboid"
 for %%I in ("%~dp0..") do set "ROOT=%%~fI"
 set "KIT=%ROOT%\node_modules\pz_lua_testkit"

@@ -1,6 +1,3 @@
--- zul_init_spec.lua — zul2/zul_init.lua: boot event registration and the
--- initializeZUL state transitions driven through the mock Events dispatchers.
-
 -- Re-captured in before_each: mod mode wipes the contract-require cache and
 -- clears Events per test, so a file-top require would go stale after the
 -- first reset and leave later tests with an empty Events table.
@@ -27,9 +24,6 @@ end
 
 describe("zul init", function()
     before_each(function()
-        -- Re-capture ZUL first so zul_init's internal require("zul") sees the
-        -- same fresh instance, then re-execute zul_init from the wiped cache
-        -- to re-register its boot handlers exactly once for this test.
         ZUL = require("zul")
         require("zul2/zul_init")
         resetSandboxState()
@@ -137,7 +131,6 @@ describe("zul init", function()
 
         Events.OnGameStart._fire()
 
-        -- The whole refresh line, from its first word to its last character.
         local line =
             "ZUL sandbox settings refreshed: GlobalLogLevel=4 PrintHookMode=2 IncludeMods= ExcludeMods="
         expect(#_pz_logs).toBe(1)
@@ -148,7 +141,6 @@ describe("zul init", function()
         SandboxVars.ZUL = { GlobalLogLevel = 3 }
         Events.OnInitGlobalModData._fire()
         table.wipe(_pz_logs)
-        -- In the reverse of the order of the line, so the line shows the sort.
         SandboxVars.ZUL.ExcludeMods = "zul_test, ZUL_Shared"
 
         Events.OnGameStart._fire()
@@ -171,21 +163,17 @@ describe("zul init", function()
     end)
 
     it("a forced refresh without a snapshot of an earlier read logs the line once", function()
-        -- Another mod loaded the settings through the public loader before a read of
-        -- zul_init found them: ZUL holds them, and zul_init has no snapshot to compare with.
         SandboxVars.ZUL = { GlobalLogLevel = 3 }
         ZUL.loadSandboxOptions(true)
         table.wipe(_pz_logs)
 
         Events.OnInitGlobalModData._fire()
 
-        -- The settings are reported once: a session is never left without the line.
         local line =
             "ZUL sandbox settings refreshed: GlobalLogLevel=3 PrintHookMode=2 IncludeMods= ExcludeMods="
         expect(#_pz_logs).toBe(1)
         expect(_pz_logs[1].message:sub(-#line) == line).toBe(true)
 
-        -- The read above left a snapshot: the same values again write nothing.
         table.wipe(_pz_logs)
 
         Events.OnGameStart._fire()

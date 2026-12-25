@@ -1,6 +1,3 @@
--- zul_core_spec.lua — zul2/zul.lua: version marker, level resolution, log
--- formatting, sink routing (logImpl vs print) and child loggers.
-
 -- Re-captured in before_each: mod mode wipes the contract-require cache per
 -- test, so a file-top capture would go stale after the first reset.
 local ZUL
@@ -19,8 +16,6 @@ local function resetZUL()
     ZUL._initLogged = false
 end
 
--- zul.lua:185-195 picks the side token from the context predicates; the token
--- depends on PZ_CTX of this run, so derive the expectation from the stubs.
 local function sideToken()
     if isServer() then
         return "[SERVER]"
