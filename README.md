@@ -28,7 +28,7 @@ Limitations that remain:
 
 Benchmark numbers for zul2 are pending (in-game `ZUL_StartPrintBenchmark()` console runs).
 
-The rest of this document describes ZUL v1, which still ships unchanged (a frozen copy of branch `v1` in `zul/`), with one exception: the sections "Print Hook" and "Initialization Lifecycle" describe ZUL 2 (`zul2`). v1 reads the settings at `OnGameBoot` on every side.
+The rest of this document describes ZUL v1, which still ships unchanged (a frozen copy of branch `v1` in `zul/`), with one exception: the sections "Print Hook" and "Initialization Lifecycle" describe ZUL 2 (`zul2`), and three lines outside them name ZUL 2 where a rule is its own (a name ignores case). v1 reads the settings at `OnGameBoot` on every side.
 
 ## 📚 Documentation
 
