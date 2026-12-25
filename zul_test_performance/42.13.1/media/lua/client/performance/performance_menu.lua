@@ -1,6 +1,3 @@
--- media/lua/client/performance/performance_menu.lua
--- Goal: Provide context menu options to trigger ZUL performance tests and monitor FPS.
-
 local function doStartBenchmark()
     ---@diagnostic disable-next-line: unnecessary-if
     if ZUL_StartBenchmark then
@@ -19,9 +16,9 @@ local function doStartStress()
     end
 end
 
----@param player number
----@param context any
----@param worldobjects table
+---@param player integer
+---@param context ISContextMenu
+---@param worldobjects IsoObject[]
 ---@param test boolean
 local function onFillWorldObjectContextMenu(player, context, worldobjects, test)
     if test then
@@ -37,5 +34,4 @@ local function onFillWorldObjectContextMenu(player, context, worldobjects, test)
     subMenu:addOption("Start heavy stress test (200 TRACE/tick)", nil, doStartStress)
 end
 
----@diagnostic disable-next-line: param-type-mismatch
 Events.OnFillWorldObjectContextMenu.Add(onFillWorldObjectContextMenu)

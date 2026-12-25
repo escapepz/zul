@@ -1,9 +1,5 @@
--- media/lua/shared/guardrails/guardrails_test.lua
--- Local test for guardrails hook logic
-
 local MODULE_NAME = "GuardrailsTest"
 
--- 1. Integration Setup
 local hasZUL, ZUL = pcall(require, "zul")
 if not hasZUL or type(ZUL) ~= "table" or not ZUL.serialize then
     print("[" .. MODULE_NAME .. "] ZUL not found or invalid! Hooks not applied.")
@@ -15,9 +11,7 @@ local logger = ZUL.new(MODULE_NAME)
 local function runTests()
     logger:info("--- Starting Guardrails Integration Tests ---")
 
-    -- Test 1: Deny Keys
     logger:info("Test 1: Deny Keys")
-    -- We use a raw table here; ZUL.serialize should now be the hooked version
     local sensitive =
         { public = "hello integration", modData = { secret = 123 }, knownRecipes = { "test" } }
     local serialized = ZUL.serialize(sensitive)
@@ -31,7 +25,6 @@ local function runTests()
         logger:info("PASSED: Sensitive keys filtered.")
     end
 
-    -- Test 2: Truncation
     logger:info("Test 2: Truncation (Max 20 keys)")
     local bigTable = {}
     for i = 1, 30 do
@@ -46,7 +39,6 @@ local function runTests()
         logger:error("FAILED: Table not truncated! Result: " .. tostring(serializedBig))
     end
 
-    -- Test 3: Normal small table
     logger:info("Test 3: Small table")
     local small = { x = 10, y = 20 }
     local serializedSmall = ZUL.serialize(small)
@@ -65,9 +57,8 @@ local function runTests()
     logger:info("--- Guardrails Integration Tests Finished ---")
 end
 
--- 2. Execution Logic
--- Run late (OnInitWorld or OnGameStart) to ensure `my_zul_guardrails.lua` has finished its
--- OnGameBoot logic
+-- IsoWorld.init (42.23.0) fires OnInitWorld; on a server GameServer calls it after OnGameBoot,
+-- so by then my_zul_guardrails.lua has hooked ZUL.serialize.
 ---@diagnostic disable-next-line: unnecessary-if
 if Events and Events.OnInitWorld then
     Events.OnInitWorld.Add(runTests)

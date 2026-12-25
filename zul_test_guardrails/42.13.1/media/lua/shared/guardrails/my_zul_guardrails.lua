@@ -1,10 +1,4 @@
--- media/lua/shared/guardrails/my_zul_guardrails.lua
--- Goal: Demonstrate how to extend ZUL with guardrails using hooks (function wrapping)
--- without modifying the core `zul.lua` file.
-
 local MODULE_NAME = "MyZULGuardrails"
-
--- 1. Define Guardrail Logic
 
 local DENY_KEYS = {
     modData = true,
@@ -12,10 +6,6 @@ local DENY_KEYS = {
     knownRecipes = true,
 }
 
---- Truncates large tables and removes sensitive keys
---- @param ctx table
---- @param maxKeys number? Default 20
---- @return table
 local function safeContext(ctx, maxKeys)
     if type(ctx) ~= "table" then
         return ctx
@@ -30,18 +20,15 @@ local function safeContext(ctx, maxKeys)
             count = count + 1
             if count > maxKeys then
                 out._truncated = true
-                out._keys = count -- This will be slightly inaccurate as it stops counting
+                out._keysSeenAtCut = count
                 break
             end
-            -- Recursively apply if it's a small sub-table?
-            -- For simplicity and performance, we'll just handle one level here or shallow-copy.
             out[k] = v
         end
     end
     return out
 end
 
--- 2. Hooking Engine
 local function applyHooks()
     local hasZUL, ZUL = pcall(require, "zul")
     if not hasZUL or type(ZUL) ~= "table" or not ZUL.serialize then
@@ -55,18 +42,12 @@ local function applyHooks()
 
     local originalSerialize = ZUL.serialize
 
-    --- Wrapped serialize that applies guardrails first
-    --- @param val any
-    --- @return string
     ZUL.serialize = function(val)
         if type(val) == "table" then
-            -- Apply guardrails before serialization
             val = safeContext(val)
         end
         return originalSerialize(val)
     end
-
-    -- 3. Extension Helpers (Optional)
 
     --- Helper for level-aware payload suppression
     --- Use this for heavy data that should ONLY be logged at TRACE level
@@ -88,8 +69,6 @@ local function applyHooks()
             .. "] ZUL Guardrails: Applied (ZUL.serialize hooked, safeContext and sanitize enabled)"
     )
 end
-
--- 4. Execution Logic (Delay for Project Zomboid, immediate for tests)
 
 ---@diagnostic disable-next-line: unnecessary-if
 if Events and Events.OnGameBoot then

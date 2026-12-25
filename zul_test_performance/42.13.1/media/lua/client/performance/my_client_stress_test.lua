@@ -1,7 +1,3 @@
--- media/lua/client/performance/my_client_stress_test.lua
--- Goal: Verify that ZUL does not introduce noticeable FPS drops, log stalls, or GC pressure
--- when logging is extremely noisy.
-
 local hasZUL, ZUL = pcall(require, "zul")
 ---@diagnostic disable-next-line: impossible-if, unnecessary-if
 if not hasZUL or type(ZUL) ~= "table" or not ZUL.new or not ZUL.Level then
@@ -12,7 +8,7 @@ end
 local logger = nil
 local counter = 0
 local isStressing = false
-local STRESS_LIMIT = 500 -- Auto-stop after 500 ticks
+local STRESS_LIMIT = 500
 local lastFPSValue = 0
 
 local function getIRLTimestamp()
@@ -26,7 +22,6 @@ local function stressTick()
 
     counter = counter + 1
 
-    -- Auto-stop check
     if counter > STRESS_LIMIT then
         ZUL_StopStress()
         print("ZUL Stress Test: Auto-stopped after " .. STRESS_LIMIT .. " ticks")
@@ -35,7 +30,6 @@ local function stressTick()
 
     local realTime = getIRLTimestamp()
 
-    -- simulate extreme spam: 200 lines per tick
     for i = 1, 200 do
         logger:trace("StressTest", "TickSpam", {
             tick = counter,
@@ -50,15 +44,10 @@ local function renderTick()
     if not isStressing then
         return
     end
-    -- Assign current FPS to a local var instead of printing to minimize IO interference
     lastFPSValue = math.floor(getAverageFPS())
 end
 
 ZUL_StartStress = function()
-    ---@diagnostic disable-next-line: impossible-if, unnecessary-if
-    if not hasZUL then
-        return
-    end
     if isStressing then
         return
     end
@@ -82,7 +71,6 @@ ZUL_StartStress = function()
     end
 end
 
--- Provide a way to stop it easily from console or menu
 ZUL_StopStress = function()
     if not isStressing then
         return

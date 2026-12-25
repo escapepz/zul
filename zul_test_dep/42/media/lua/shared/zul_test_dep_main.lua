@@ -1,10 +1,5 @@
 -- @author eScape <https://github.com/escapepz/ZUL>
 
--- zul_test_dep_main.lua
--- Scenario: a mod that depends on ZUL and prints from its own file.
--- Expected: require("zul") works, its logger writes <session>_ZUL_Dep.txt, and
--- in Per Mod mode its prints go to <session>_zul_test_dep_prints.txt.
-
 local ZUL = require("zul")
 local logger = ZUL.new("ZUL_Dep")
 

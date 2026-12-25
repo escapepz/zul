@@ -1,6 +1,3 @@
--- media/lua/client/performance/my_benchmark.lua
--- Goal: Measure how much log data ZUL produces per second and identify safe upper bounds.
-
 local hasZUL, ZUL = pcall(require, "zul")
 ---@diagnostic disable-next-line: impossible-if, unnecessary-if
 if not hasZUL or type(ZUL) ~= "table" or not ZUL.new or not ZUL.Level then
@@ -21,7 +18,6 @@ local BENCH_LINES = 5000
 local function runBenchmark()
     local logger = ZUL.new("ZUL_Bench")
     logger:setLevel(ZUL.Level.DEBUG)
-    -- cache newrandom
     local myRandom = newrandom()
 
     print("ZUL Benchmark: Started (" .. BENCH_LINES .. " lines in one loop)")
@@ -44,8 +40,6 @@ local function runBenchmark()
         linesPerSecond = linesPerSecond,
     })
 
-    -- Note: print() is used intentionally here to provide immediate feedback in the console.
-    -- This is part of the benchmark tool reporting and not standard mod logic.
     print("------------------------------------------")
     print("ZUL Benchmark Results:")
     print(format("Total Lines: %d", BENCH_LINES))

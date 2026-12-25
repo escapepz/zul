@@ -1,16 +1,6 @@
 -- @author eScape <https://github.com/escapepz/ZUL>
 
--- BYPASS DEMO capture (documented hook limitation): `local print = print` snapshots
--- whatever `print` holds at the moment this line executes, so a capture taken BEFORE
--- ZUL's hook installs bypasses the hook forever. Which print is captured depends on load
--- order: mods load in mod-list order and each mod's shared/ files sort
--- case-insensitively, so with the intended test setup (ZUL active, listed before
--- zul_test) zul_print_hook.lua has already replaced print when this file loads and this
--- local captures the HOOKED print, not vanilla. The demo call below therefore still goes
--- through the hook here; a true bypass only happens in a file that loads BEFORE ZUL
--- installs its hook. (Captured under a distinct name so the scenario's other prints
--- always exercise the global hooked print path.)
-local capturedPrint = print
+local printAtLoad = print
 
 -- pcall-require pattern (as zul_test_guardrails): the scenario must not crash when ZUL
 -- is absent. A failed require does not throw in PZ - it logs and returns nil - so
@@ -24,7 +14,7 @@ local check = require("zul_test/check")
 
 print("[zul_test] load-time print (global print during shared/ file load)")
 
-capturedPrint("[zul_test] bypass demo via captured local print (captured after hook install)")
+printAtLoad("[zul_test] bypass demo via captured local print (captured after hook install)")
 
 local function runPrintHookTests()
     local hookInstalled = ZUL._printHookInstalled == true

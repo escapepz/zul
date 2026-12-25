@@ -1,7 +1,5 @@
 -- @author eScape <https://github.com/escapepz/ZUL>
 
----@diagnostic disable: undefined-field
-
 local hasZUL, ZUL = pcall(require, "zul")
 ---@diagnostic disable-next-line: impossible-if, unnecessary-if
 if
@@ -16,8 +14,6 @@ then
     return
 end
 
--- Localized stdlib/Java globals. print is deliberately NOT localized: cases 2-4 must call
--- whatever the global print currently is (the hook), resolved at case start.
 local format, floor, tostring = string.format, math.floor, tostring
 local getTimestampMs = getTimestampMs
 

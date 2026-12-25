@@ -1,28 +1,15 @@
 -- @author eScape <https://github.com/escapepz/ZUL>
 
 -- zul_test/check.lua
--- The registry, the core checks and the verdict of the zul_test suite. The
--- scenario files put their functions in the buckets of four events through this
--- module, and the module alone registers the handlers of those events: the
--- first two events run their bucket; OnGameStart runs its bucket and finishes
--- the suite; OnServerStarted does the same. Each side has one of the two: a
--- dedicated server, and the server process a co-op host starts, end at
--- OnServerStarted; a client and single-player end at OnGameStart. So every
--- scenario of that side has run before the verdict.
+-- IngameState.enter (42.23.0) is the only place that fires OnGameStart, and a server never
+-- enters it; GameServer (42.23.0, :1543) is the only place that fires OnServerStarted. A
+-- side gets one of the two, so the suite ends on that one.
 --
--- The engine runs this file at load like every file under shared/, and a later
--- require("zul_test/check") returns the table of that run. So the file does
--- nothing at load except the ZUL check and the four registrations.
---
--- The suite is not told the configuration. It reads the raw SandboxVars.ZUL
--- values, echoes them in the RAW line, and checks that ZUL behaves as its
--- documented rules predict for those values.
+-- LuaManager.LoadDirBase (42.23.0) runs this file at load, and RunLuaInternal answers a later
+-- require("zul_test/check") with the value of that run instead of running the file again.
 
 local hasZUL, ZUL = pcall(require, "zul")
 
--- Every line of the suite goes through here: the vanilla print that the hook
--- of ZUL has saved, else the global print. So the lines reach the console in
--- every mode and at every level.
 local function emit(line)
     local vanillaPrint = type(ZUL) == "table" and ZUL._vanillaPrint or nil
     if type(vanillaPrint) == "function" then
@@ -47,8 +34,6 @@ end
 
 local MIN_PASS = 18
 
--- The sandbox counts the levels and the modes from 1: the indexes are what the
--- user chose, the values what ZUL holds.
 local LEVEL_MAP = {
     [1] = 10,
     [2] = 20,
@@ -106,7 +91,6 @@ local LOGGER_METHODS = {
     "isLoggingEnabled",
 }
 
--- Two names that are on no list of the sandbox.
 local UNLISTED = { "ZUL_TestNobody", "ZUL_TestNothing" }
 
 local check = {}
@@ -122,9 +106,6 @@ local passed = 0
 local failed = 0
 local finished = false
 
---- The names of a raw mod list, as ZUL stores them: split on commas, trimmed and
---- lower-cased. Anything that is not a string reads as an empty list.
---- @return table names, number count
 local function splitNames(raw)
     local names, count = {}, 0
     for name in string.gmatch(type(raw) == "string" and raw or "", "([^,]+)") do
@@ -137,9 +118,6 @@ local function splitNames(raw)
     return names, count
 end
 
---- The settings as the sandbox holds them, read at call time. `block` is the raw
---- SandboxVars.ZUL table, nil while the engine has not loaded it. Never raises.
---- @return table block, level, mode, includes, excludes, includeCount
 local function rawSettings()
     local sandboxVars = SandboxVars
     local block = type(sandboxVars) == "table" and sandboxVars.ZUL or nil
@@ -160,17 +138,10 @@ local function rawSettings()
     }
 end
 
---- True when the rules give a name the global level: it is not excluded, and the
---- include list is empty or holds it. `name` is lower-case.
 local function appliesTo(raw, name)
     return not raw.excludes[name] and (raw.includeCount == 0 or raw.includes[name] == true)
 end
 
---- A name the rules give the global level: of the include list, the alphabetically
---- first name that is neither excluded nor "zul"; a probe name when the list is
---- empty. Nil when the list holds no such name. The framework itself is never
---- managed, so "zul" is not a candidate.
---- @return string?
 local function managedName(raw)
     local names, count = {}, 0
     for name in pairs(raw.includes) do
@@ -220,7 +191,8 @@ end
 --- @param id string
 --- @param condition boolean
 --- @param detail string?
-function check.that(id, condition, detail)
+--- @param description string? What the check is, printed after the detail
+function check.that(id, condition, detail, description)
     local line
     if condition then
         passed = passed + 1
@@ -231,6 +203,9 @@ function check.that(id, condition, detail)
     end
     if detail then
         line = line .. " " .. tostring(detail)
+    end
+    if description then
+        line = line .. " -- " .. description
     end
     emit(line)
 end
@@ -248,7 +223,6 @@ end
 --- @param modName string
 --- @return number
 function check.expectedLevel(modName)
-    -- A per-mod level wins over the sandbox: the rule that C07 pins.
     if ZUL.modLevels[string.lower(modName)] then
         return ZUL.modLevels[string.lower(modName)]
     end
@@ -259,7 +233,6 @@ function check.expectedLevel(modName)
     return 30
 end
 
--- A bucket runs its functions in order. A function that throws is a failed check.
 local function runBucket(event)
     local bucket = buckets[event]
     for i = 1, #bucket do
@@ -270,8 +243,6 @@ local function runBucket(event)
     end
 end
 
--- Runs one function of ZUL over cases of { label, input, expected }: false and
--- the first value that differs, else true and a detail that names every value.
 local function compareAll(method, cases)
     local parts = {}
     for i = 1, #cases do
@@ -285,8 +256,6 @@ local function compareAll(method, cases)
     return true, table.concat(parts, " ")
 end
 
--- The module of require("zul") is the module of require("zul2/zul"), and it is
--- the one this checker holds.
 local function coreC01()
     local viaShim = require("zul")
     local direct = require("zul2/zul")
@@ -299,7 +268,6 @@ local function coreC02()
     return ZUL._VERSION == "2.0.0", "version=" .. tostring(ZUL._VERSION)
 end
 
--- The levels are the seven of the spec and nothing more; the public functions exist.
 local function coreC03()
     local level = ZUL.Level
     local levelCount = 0
@@ -320,7 +288,6 @@ local function coreC03()
     return levelCount == 7, "levels=" .. levelCount .. " functions=" .. #PUBLIC_FUNCTIONS
 end
 
--- A child logger has its ten methods.
 local function coreC04()
     local logger = ZUL.new("ZUL_Test")
     for i = 1, #LOGGER_METHODS do
@@ -352,7 +319,6 @@ local function coreC06()
     return compareAll("serialize", cases)
 end
 
--- A per-mod level wins over the sandbox: the probe stays at WARN at Global TRACE.
 local function coreC07()
     local probe = "ZUL_TestOverride"
     local globalLevel = ZUL.sandboxOptions.globalLogLevel
@@ -361,7 +327,6 @@ local function coreC07()
         ZUL.setLevel(probe, "WARN")
         return ZUL.getEffectiveLevel(probe)
     end)
-    -- The override is removed and the global level put back, whatever happened.
     ZUL.modLevels[string.lower(probe)] = nil
     ZUL.sandboxOptions.globalLogLevel = globalLevel
     local removed = ZUL.modLevels[string.lower(probe)] == nil
@@ -370,7 +335,6 @@ local function coreC07()
     return holds, detail
 end
 
--- The framework is never managed: by name and without a name.
 local function coreC08()
     local framework = ZUL.shouldApplySandboxSettings("zul")
     local unnamed = ZUL.shouldApplySandboxSettings(nil)
@@ -379,8 +343,6 @@ local function coreC08()
     return holds, detail
 end
 
--- The framework answers for the lists as the rules say, for every listed name
--- and for two names that are on no list, in lower-case and in upper-case.
 local function coreC09()
     local raw = rawSettings()
     local globalLevel = LEVEL_MAP[raw.level] or 30
@@ -399,7 +361,6 @@ local function coreC09()
     add(UNLISTED[2])
     for i = 1, count do
         local name = names[i]
-        -- The framework itself is never managed, whatever the lists say.
         local applies = name ~= "zul" and appliesTo(raw, name)
         local spellings = { name, string.upper(name) }
         for j = 1, 2 do
@@ -426,7 +387,6 @@ local function coreC09()
     return true, "names=" .. count .. " spellings=2 level=" .. globalLevel
 end
 
--- The parsed state is the raw values: the level map, the mode map, loaded.
 local function coreC10()
     local raw = rawSettings()
     local parsedLevel = ZUL.sandboxOptions.globalLogLevel
@@ -448,7 +408,6 @@ local function coreC10()
     return holds, detail
 end
 
--- Logging is on at the effective level of a name and off one step below it.
 local function coreC11()
     local managed = managedName(rawSettings())
     local names = { UNLISTED[1] }
@@ -478,7 +437,6 @@ local function coreC11()
     return true, table.concat(parts, " ")
 end
 
--- A forced reload follows a changed GlobalLogLevel, and the state is restored.
 local function coreC12()
     local vars = rawSettings().block
     if not vars then
@@ -509,17 +467,14 @@ local function coreC12()
     return holds, detail
 end
 
--- The line a logger hands to the sink is "[<SIDE>] [INFO] <message>".
 local function coreC13()
     local original = ZUL.logImpl
     local previous = ZUL.modLevels["zul_test"]
     local capturedMod, capturedLine
-    -- The wrapper keeps the line, so the probe writes no log file.
     ZUL.logImpl = function(modName, fullMessage)
         capturedMod, capturedLine = modName, fullMessage
     end
     local ok, err = pcall(function()
-        -- A level of its own lets INFO pass the gate at every global level.
         ZUL.setLevel("ZUL_Test", "TRACE")
         ZUL.new("ZUL_Test"):info("fmt probe")
     end)
@@ -535,8 +490,6 @@ local function coreC13()
     return holds, detail
 end
 
--- ZUL.log follows the level gate: at Global WARN a managed name writes nothing
--- and an excluded name writes the line.
 local function coreC14()
     local raw = rawSettings()
     local vars = raw.block
@@ -547,7 +500,6 @@ local function coreC14()
     local originalLevel, originalExclude = vars.GlobalLogLevel, vars.ExcludeMods
     local originalPrint = ZUL._vanillaPrint
     local written, writtenCount = {}, 0
-    -- The wrapper keeps every line, so the probe prints nothing.
     local function keep(line)
         writtenCount = writtenCount + 1
         written[writtenCount] = line
@@ -564,7 +516,6 @@ local function coreC14()
         managedWrites = writtenCount
         ZUL.log("ZUL_TestExcluded", "gate probe")
     end)
-    -- Both values are put back and the settings reloaded, whatever happened above.
     ZUL._vanillaPrint = originalPrint
     vars.GlobalLogLevel = originalLevel
     vars.ExcludeMods = originalExclude
@@ -594,7 +545,6 @@ local function coreC14()
     return holds, detail
 end
 
--- The hook is installed, and print is no longer the vanilla print.
 local function coreC15()
     local installed = ZUL._printHookInstalled
     local vanillaPrint = ZUL._vanillaPrint
@@ -608,25 +558,22 @@ local function coreC15()
     return holds, detail
 end
 
--- The fifteen core checks, in the order of the spec. A check returns false and
--- a detail that names the values it compared, or true and a detail; a throw is
--- a failed check too.
 local CORE = {
-    { "C01", coreC01 },
-    { "C02", coreC02 },
-    { "C03", coreC03 },
-    { "C04", coreC04 },
-    { "C05", coreC05 },
-    { "C06", coreC06 },
-    { "C07", coreC07 },
-    { "C08", coreC08 },
-    { "C09", coreC09 },
-    { "C10", coreC10 },
-    { "C11", coreC11 },
-    { "C12", coreC12 },
-    { "C13", coreC13 },
-    { "C14", coreC14 },
-    { "C15", coreC15 },
+    { "C01", coreC01, 'require("zul"), require("zul2/zul") and this checker hold one module' },
+    { "C02", coreC02, "the version marker of the module is 2.0.0" },
+    { "C03", coreC03, "seven levels and nothing more; the public functions exist" },
+    { "C04", coreC04, "a child logger has its ten methods" },
+    { "C05", coreC05, "a level resolves by name or number; anything else is INFO" },
+    { "C06", coreC06, "serialize prints a scalar, a table and a nested table" },
+    { "C07", coreC07, "a per-mod level wins: the probe stays WARN at Global TRACE" },
+    { "C08", coreC08, "the framework is never managed: by name and without a name" },
+    { "C09", coreC09, "the framework answers for the lists, for listed and unlisted names" },
+    { "C10", coreC10, "the parsed state is the raw values: the level map, the mode map, loaded" },
+    { "C11", coreC11, "logging is on at the effective level of a name and off one step below" },
+    { "C12", coreC12, "a forced reload follows a changed GlobalLogLevel, state restored" },
+    { "C13", coreC13, 'the line a logger hands to the sink is "[<SIDE>] [INFO] <message>"' },
+    { "C14", coreC14, "ZUL.log follows the gate: a managed name writes nothing at WARN" },
+    { "C15", coreC15, "the hook is installed, and print is no longer the vanilla print" },
 }
 
 --- Ends the suite: the RAW line, the core checks, the summary and the verdict.
@@ -643,9 +590,9 @@ function check.finish()
     end
     emit(raw)
     for i = 1, #CORE do
-        local id, coreCheck = CORE[i][1], CORE[i][2]
+        local id, coreCheck, description = CORE[i][1], CORE[i][2], CORE[i][3]
         local ok, verdict, detail = pcall(coreCheck)
-        check.that(id, ok and verdict, ok and detail or tostring(verdict))
+        check.that(id, ok and verdict, ok and detail or tostring(verdict), description)
     end
     emit("[ZUL_TEST] SUMMARY side=" .. where .. " passed=" .. passed .. " failed=" .. failed)
     if failed == 0 and passed >= MIN_PASS then
@@ -667,9 +614,6 @@ Events.OnGameStart.Add(function()
 end)
 Events.OnServerStarted.Add(function()
     runBucket("OnServerStarted")
-    -- Finishes unless this process is also a client. No process of the engine is both (a
-    -- co-op host starts its server as a second process); the guard costs nothing and keeps
-    -- the suite right if one ever is.
     if not isClient() then
         check.finish()
     end
