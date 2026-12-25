@@ -12,7 +12,7 @@ local STRESS_LIMIT = 500
 local lastFPSValue = 0
 
 local function getIRLTimestamp()
-    return math.floor(os.time())
+    return getTimestamp()
 end
 
 local function stressTick()
