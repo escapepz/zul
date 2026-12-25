@@ -84,7 +84,9 @@ For a new skill, and for a change made by `evolve`.
 - Near the top, the return cue: after an invoked skill finishes, return to the next phase.
 - At the place of temptation, one line that points at this file. No rule copied, and none
   stated more softly.
-- At most two subagents at a time, and only on files that do not overlap.
+- At most two subagents at a time, and only on files that do not overlap. A subagent that stops
+  on an error of the provider is resumed with its brief, not replaced; a new one is dispatched
+  only after the failed one is closed.
 - English only. Nothing personal or machine-specific (section 9.3), a machine name and a model
   provider included. No tool of the owner's setup is named; a skill is named by its name.
 
