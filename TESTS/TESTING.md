@@ -1,4 +1,4 @@
-# ZUL 2 Gate 1 Test Suite
+# ZUL 2 Test Guide: Gate 1, Gate 2, Gate 3
 
 Gate 1 suite for `zul2/` — plain Lua 5.1 on clean-room stubs, runs via the
 [pz_lua_testkit](https://github.com/escapepz/pz_lua_testkit) runner API
@@ -84,7 +84,7 @@ TESTS\run_gate2.cmd --ctx server        :: extra args forwarded straight to PzKa
 - Runner: `--mod <repo>/zul2` auto-execs the mod following engine load order before
   specs run; specs are explicitly passed as `TESTS/specs_gate2` (absolute
   path, JVM CWD = `%PZ_HOME%`).
-- Currently covers 12 tests, 4 in `zul_gate2_load_spec.lua`, 5 in `zul_gate2_boot_spec.lua` and 3 in
+- Covers 12 tests, 4 in `zul_gate2_load_spec.lua`, 5 in `zul_gate2_boot_spec.lua` and 3 in
   `zul_gate2_print_hook_spec.lua`: `__PZ_MOD_INFO` (B42 dual layout, valid ctx, empty deps,
   `load_files` has `zul.lua`, `zul_init.lua` and `zul_print_hook.lua`), identity
   `require("zul")` == `require("zul2/zul")`, print hook installed exactly once, boot chain directly via

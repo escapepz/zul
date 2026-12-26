@@ -63,11 +63,10 @@ Three ways to build attribution, the common floor is the unified sink (every app
 | **B. Callframe walk + lazy map** | `getCurrentCoroutine` + `getCallframeTop` + a walk of at most 12 examined frames + `getFilenameOfCallframe` → basename → map via `getModFileReader` probe | cheap (~2-6 Java calls, no string building), verified production-safe, self-validates the thread | basename collision → ambiguous → unified; ~80 lines of map code |
 | **C. Hybrid probe A→B** | runtime probe chooses A, B if it fails | "A is cheap in code" if format is OK | 2 code paths + 2 failure surfaces |
 
-**Decision process (recorded in full):** the user initially chose C (hybrid) and asked to check
-the safety of A. Round 3 decompiled the kahlua jar and **VETOED A**: (1) `toString2` mutates
-`PauseBuggedModList` — per-print it will flag every mod that often prints as bugged (anti-goal §2);
-(2) the tag is the display name ≠ mod ID → collision + translation drift, cannot be validated in reverse;
-(3) two formats differ by code path. The user confirmed the flip to **B-only**.
+**Why A is eliminated (three facts of the engine):** (1) `toString2` mutates `PauseBuggedModList`
+— per-print it will flag every mod that often prints as bugged (anti-goal §2); (2) the tag is the
+display name ≠ mod ID → collision + translation drift, cannot be validated in reverse; (3) two
+formats differ by code path.
 
 **Chosen: B-only.** A is eliminated entirely (including as a fallback — the same side effect per-print).
 
@@ -161,8 +160,8 @@ mandatory (architecture, not an option).
 - **Per-mod sink = `writeLog(sinkNameFor(modID), chunk)`** — F5 gives this for free: session-scoped,
   cap 10MB. [builder-check Q5 — the user's choice] **A separate sink** separates raw print from the structured log file
   of the ZUL API (`writeLog(modID)`) of the same mod — technical reason: the print file can hit the cap
-  10MB recreate without dragging the structured log down with it. **Normalize file names (hardening,
-  2026-11-12):** `sinkNameFor` Lua-side keeps `[A-Za-z0-9_-]` (strange characters → `_`), cap 48 characters,
+  10MB recreate without dragging the structured log down with it. **Normalize file names:**
+  `sinkNameFor` Lua-side keeps `[A-Za-z0-9_-]` (strange characters → `_`), cap 48 characters,
   well below Windows `MAX_PATH` for `<cache>/Logs/<ts>_<name>.txt`; cache per modID — ASCII-predictable
   file names regardless of the charset of the ZLogger PrintStream; Java `FileName.sanitize` is still the
   last net. Two modIDs normalizing to the same key → share 1 file (mixed lines, no lost log) — accepted.

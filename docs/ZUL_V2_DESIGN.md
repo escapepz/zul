@@ -40,7 +40,7 @@ forces both through the server ini, **both run together → double print hook**.
 4. **No `loadModAfter=zul`:** the generated `mod.info` of v2 does not declare it. `incompatible=zul`
    (item 1) is the layer that blocks dual-enable, and `require=zul2` in a consumer stays the
    ordering mechanism the engine enforces.
-5. **Runtime bypass docs [expert round 4]:** Java engine (`loadMods`/`ActiveMods`) does NOT enforce
+5. **Runtime bypass docs:** Java engine (`loadMods`/`ActiveMods`) does NOT enforce
    `incompatible=` — 3 dual-run scenarios: server ini `Mods=`, require-connivance, manual mods.txt.
    `incompatible=` is bidirectional in the **ModSelector UI** (declares one way, blocks both ways — verified)
    → the "no patch v1" decision is confirmed correct. **Hot-patch does NOT go into A** (WARN-only is enough:
@@ -108,7 +108,7 @@ zul2/
   `ZUL.logImpl` writes each call directly (no buffer) — the structured files (`<ts>_ZUL.txt`,
   `<ts>_<modID>.txt`) still undergo engine recreate at 10MB → **the limitation is documented** (§8 adjusted).
   Routing logImpl through the buffer = changing the API semantics (immediate → delayed flush) → B-roadmap.
-- **Hardening [expert round 4, APPROVED]:** `MAX_ROTATIONS = 10` — `LoggerManager.s_loggers`
+- **Hardening (approved by the owner):** `MAX_ROTATIONS = 10` — `LoggerManager.s_loggers`
   keeps one PrintStream open **per logger name permanently**; unlimited rotation = running out of file descriptors on
   a dedicated server running for many days. Cap exhausted → keep writing to the last file (the engine recreates it — accepted).
   Threshold 9MB → **8MB**, counter **+32 padding per writeLog call** (timestamp prefix + ` .` +
@@ -125,7 +125,7 @@ zul2/
 - The `attributionBroken` latch within the session → **one-shot WARN** via the unified sink: cause + consequence
   (prints fall to unified), symmetric with the notice at probe time.
 
-### 5.5 Benchmark (no figures yet — IN-GAME only [expert round 4, APPROVED])
+### 5.5 Benchmark (no figures yet — in-game only, approved by the owner)
 - Extend `zul_test_performance`: 4 scenarios — vanilla print baseline / unified / permod /
   permod + GlobalLogLevel=WARN (drop path).
 - **Measure in-game on Kahlua2 only**: the real cost lies in the Lua↔Java bridge (reflection/invoker) +
@@ -138,7 +138,7 @@ zul2/
   rotation works server-side.
 
 ### 5.7 Packaging
-- README badge + internal Changelog (#4) updated to 2.0.0; workshop/content prep; changelog entry
+- README badge + internal Changelog updated to 2.0.0; workshop/content prep; changelog entry
   v2.0.0 (listing: print hook, rotation, boot behavior, incompatible, migration note).
 
 ### 5.8 Dev hygiene
