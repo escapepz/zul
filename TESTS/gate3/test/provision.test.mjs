@@ -11,6 +11,7 @@ import {
     findItemFolder,
     changedFiles,
     ensureOwnedCacheDir,
+    requireMirroredFolders,
 } from "../lib/provision.mjs";
 import { SetupError } from "../lib/config.mjs";
 
@@ -191,6 +192,22 @@ test("ensureOwnedCacheDir refuses a junction as the cache dir, and marks nothing
         if (fs.lstatSync(link, { throwIfNoEntry: false }) !== undefined) fs.rmdirSync(link);
         fs.rmSync(dir, { recursive: true, force: true });
     }
+});
+
+test("requireMirroredFolders wants require=zul2_dev in the mod.info of each test mod, with either line ending", (t) => {
+    const repoRoot = scratch(t, "dev-bound");
+    for (const mod of ["zul", "zul2", "zul_test", "zul_test_dep"]) {
+        write(path.join(repoRoot, mod, "42", "mod.info"), `id=${mod}\n`);
+    }
+    const cfg = { repoRoot, cacheDir: path.join(repoRoot, "cache"), fromSource: true };
+    const dep = path.join(repoRoot, "zul_test_dep", "42", "mod.info");
+    write(path.join(repoRoot, "zul_test", "42", "mod.info"), "id=zul_test\nrequire=zul2_dev\n");
+    write(dep, "id=zul_test_dep\r\nrequire=zul2_dev\r\n");
+    requireMirroredFolders(cfg, null);
+    write(dep, "id=zul_test_dep\nrequire=zul2\n");
+    assert.throws(() => requireMirroredFolders(cfg, null), /does not name require=zul2_dev/);
+    write(dep, "id=zul_test_dep\n");
+    assert.throws(() => requireMirroredFolders(cfg, null), /does not name require=zul2_dev/);
 });
 
 after(() => {

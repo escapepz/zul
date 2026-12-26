@@ -112,7 +112,11 @@ The flags combine with each other and with the ids.
   generates.
 - `--from-source` takes `zul` and `zul2` from the source tree instead of the built item, and
   skips the check of the build. The two test mods, `zul_test` and `zul_test_dep`, always come
-  from the source tree.
+  from the source tree. Their `mod.info` says `require=zul2_dev`: the development output of the
+  build is the only one that holds them, and the framework there is `zul2_dev`. A run loads the
+  framework from the main item, under `zul2`, so the copy of a test mod says `require=zul2`. A
+  test mod whose `mod.info` names another id, or none, ends `--check` and a run with
+  `GATE3 setup error`.
 - `--list` needs no configuration. `--check` prints one line per prerequisite and ends with
   `GATE3 check: OK`. What a run would refuse ends it with `GATE3 setup error: ...` and exit
   code 2. It starts nothing. It writes nothing but the cache dir: it makes `cacheDir` when it

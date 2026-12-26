@@ -38,7 +38,9 @@ function world(t) {
     write(path.join(pzHome, "jre64", "bin", "java.exe"), "");
     write(path.join(pzHome, "projectzomboid.jar"), "");
     for (const mod of ["zul", "zul2", "zul_test", "zul_test_dep"]) {
-        write(path.join(repoRoot, mod, "42", "mod.info"), `id=${mod}\n`);
+        // The test mods bind zul2_dev, the id the framework has where they are built.
+        const require = mod.startsWith("zul_test") ? "require=zul2_dev\n" : "";
+        write(path.join(repoRoot, mod, "42", "mod.info"), `id=${mod}\n${require}`);
     }
     return {
         dir,
@@ -376,6 +378,17 @@ test("a scenario that goes well: PASS, exit 0, quit after the settle, nothing ki
     assert.deepEqual(server.kills, []);
     assert.deepEqual(fs.readdirSync(artifactDir(given.cfg, "probe")).sort(), ["Logs", "server-console.txt"]);
     assert.deepEqual(fs.readdirSync(path.join(artifactDir(given.cfg, "probe"), "Logs")), [ZUL_LOG]);
+});
+
+test("the test mods reach the server with require=zul2, the id the framework has in a run, their line endings kept", { timeout: 8000 }, async (t) => {
+    const given = world(t);
+    const dep = path.join(given.cfg.repoRoot, "zul_test_dep", "42", "mod.info");
+    write(dep, "id=zul_test_dep\r\nrequire=zul2_dev\r\n");
+    await flow(t, given, { probe: plan() }, [scenario("probe")]);
+    const copy = (mod) =>
+        fs.readFileSync(path.join(given.cfg.cacheDir, "mods", mod, "42", "mod.info"), "utf8");
+    assert.equal(copy("zul_test"), "id=zul_test\nrequire=zul2\n");
+    assert.equal(copy("zul_test_dep"), "id=zul_test_dep\r\nrequire=zul2\r\n");
 });
 
 test("a server that ends before any line of ZUL or of the test mod: a setup error that shows the last console lines", { timeout: 8000 }, async (t) => {

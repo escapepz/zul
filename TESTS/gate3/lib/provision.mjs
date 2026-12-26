@@ -215,6 +215,25 @@ export function mirror(src, dst) {
     fs.cpSync(src, dst, { recursive: true });
 }
 
+const DEV_REQUIRE = /^require=zul2_dev$/m;
+
+// The test mods name require=zul2_dev: the development output of the build is the only one
+// that holds them, and the framework there is zul2_dev. A mod.info that names another id, or
+// none, is refused.
+function devBoundModInfos(modFolder) {
+    const found = [];
+    for (const entry of fs.readdirSync(modFolder)) {
+        const modInfo = path.join(modFolder, entry, "mod.info");
+        if (!fs.existsSync(modInfo)) continue;
+        const text = fs.readFileSync(modInfo, "utf8");
+        if (DEV_REQUIRE.test(text)) found.push([modInfo, text]);
+    }
+    if (found.length === 0) {
+        throw new SetupError(`mod.info does not name require=zul2_dev: ${modFolder}`);
+    }
+    return found;
+}
+
 function staleFiles(repoRoot, itemFolder) {
     const stale = [];
     for (const part of GUARDED_PARTS) {
@@ -267,10 +286,16 @@ function isFolder(folder) {
     }
 }
 
-/** Every folder a run copies has to be there. A run and --check ask before anything is written. */
+/**
+ * Every folder a run copies has to be there, and the mod.info of a test mod has to name
+ * require=zul2_dev. A run and --check ask before anything is written.
+ */
 export function requireMirroredFolders(cfg, itemFolder) {
     for (const [source] of mirrorPlan(cfg, itemFolder)) {
         if (!isFolder(source)) throw new SetupError(`missing mod folder: ${source}`);
+    }
+    for (const id of TEST_MODS) {
+        devBoundModInfos(path.join(cfg.repoRoot, id));
     }
 }
 
@@ -297,6 +322,13 @@ export function provision(cfg, scenario) {
 
     ensureOwnedCacheDir(cfg.cacheDir);
     for (const [source, destination] of mirrorPlan(cfg, itemFolder)) mirror(source, destination);
+    // A run loads the framework from the main item, under zul2: the copy of a test mod says so.
+    for (const id of TEST_MODS) {
+        const modFolder = path.join(cfg.cacheDir, "mods", id);
+        for (const [modInfo, text] of devBoundModInfos(modFolder)) {
+            fs.writeFileSync(modInfo, text.replace(DEV_REQUIRE, "require=zul2"));
+        }
+    }
 
     const serverDir = path.join(cfg.cacheDir, "Server");
     refuseLink(serverDir);
