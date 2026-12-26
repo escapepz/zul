@@ -17,6 +17,11 @@ The last one is for a run that stopped before its end.
 
 The scenarios are in `lib/scenarios.mjs`, the judge in `lib/assert.mjs`, the flow in `run.mjs`.
 
+The design record of the fixes of ZUL 2 and of this harness is
+`docs/ZUL_V2_FIXES_AND_GATE3_DESIGN.md` (sections 6 and 7). It was written before the harness
+was built and names the versions of the game it read: where it and the code disagree, the code
+and this README are what is true today.
+
 ## What it needs
 
 - **Windows.** Gate 3 runs on Windows only: it starts `jre64\bin\java.exe` of the game
