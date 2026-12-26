@@ -1,15 +1,15 @@
 # ZUL v2 Design — print hook foundation + production hardening (`zul2`)
 
-> **STATUS: FINAL — implemented on v2-dev (tasks 1-7), awaiting in-game verification.** Worktree
-> `<worktree>`, branch `v2-dev`.
-> The print hook foundation is implemented + verified (design: `docs/PRINT_HOOK_DESIGN.md` — remains the
-> base spec for the hook mechanism). This doc defines **v2 as a product**: restructure + hardening + ship.
+> **STATUS: implemented on branch `v2-dev`.** Three gates verify it (`TESTS/TESTING.md`): Gate 1, 85
+> tests on stubs (`EXPECTED_TOTAL` in `TESTS/run.lua`); Gate 2, 12 on the real Kahlua; Gate 3, 11
+> scenarios on a headless server (`TESTS/gate3/lib/scenarios.mjs`). The rest needs a hand in
+> the game (§9). Base spec of the hook: `docs/PRINT_HOOK_DESIGN.md`; this record, v2 as a product.
 
 ## 1. Mission & why
 
-- **Mission A (this release):** ship the print hook (runs 1-6 verified) as **ZUL v2.0.0** via a
-  second mod id (`zul2`) in the Workshop item of v1, with production hardening: benchmark, dedicated verification, boot-behavior fix,
-  conflict policy, v1-compat, packaging.
+- **Mission A (this release):** ship the print hook as **ZUL v2.0.0** via a second mod id
+  (`zul2`) in the Workshop item of v1, with production hardening: benchmark, dedicated verification,
+  boot-behavior fix, conflict policy, v1-compat, packaging.
 - **Mission B (roadmap after 2.0.0):** advanced rotation (retention/compression), in-game log viewer,
   sink registration API, boot-config file, multi-language, per-mod level via hook.
 
@@ -17,7 +17,7 @@
 
 | Item | Decision |
 |---|---|
-| Mod id | `zul2`, the second mod id in the Workshop item of v1 (`3653948326`); v1 stays available as `zul` (owner's decision of 2026-12-13; it replaces the earlier decision of a new workshop item not published under the same id as v1) |
+| Mod id | `zul2`, the second mod id in the Workshop item of v1 (`3653948326`); v1 stays available as `zul` (owner's decision of 2026-12-13) |
 | Display name | proposed "ZUL 2 — Zomboid Unified Logging" (the user finalizes at packaging) |
 | Version | `modversion=2.0.0`, `versionMin=42.22.0` |
 | `incompatible=` | `zul` — **mandatory** (see §3: the subfolder layout drops the last-mod-wins mechanism → this is the sole layer blocking dual-enable in the ModSelector) |
@@ -31,20 +31,21 @@ forces both through the server ini, **both run together → double print hook**.
 1. `incompatible=zul` — blocks dual-enable in the ModSelector (main layer).
 2. **Identity bootstrap:** `zul2/.../zul_print_hook.lua` is the unique-of-v2 file, always runs regardless of
    order. It checks the module received from `require("zul")`: if the marker `ZUL._VERSION == "2.0.0"` is missing
-   (i.e. the shim is overridden by v1 / a messy environment) → **WARN emitted once** + the hook still works on the module
-   obtained. Not silent.
+   (i.e. the shim is overridden by v1 / a messy environment) → **WARN emitted once**, then every print goes to the
+   console through `vanillaPrint` for as long as the mismatch lasts: nothing is captured. Not silent
+   (`docs/PRINT_HOOK_DESIGN.md`, §6.2; Gate 1, "routes every print to the console with one warning").
 3. **Schema parity:** every old sandbox option keeps its type/numValues (`ZUL.*` table name unchanged)
    — schema drift causes clamp ping-pong via `updateFromLua()` (verified). The new option (`ZUL.PrintHookMode`)
    is added with a Lua-side fallback (already present).
-4. `loadModAfter=zul` was decided in the expert round 4 and dropped on 2026-12-13: the generated
-   `mod.info` of v2 does not declare it. `incompatible=zul` (item 1) is the layer that blocks
-   dual-enable, and `require=zul2` in a consumer stays the ordering mechanism the engine enforces.
+4. **No `loadModAfter=zul`:** the generated `mod.info` of v2 does not declare it. `incompatible=zul`
+   (item 1) is the layer that blocks dual-enable, and `require=zul2` in a consumer stays the
+   ordering mechanism the engine enforces.
 5. **Runtime bypass docs [expert round 4]:** Java engine (`loadMods`/`ActiveMods`) does NOT enforce
    `incompatible=` — 3 dual-run scenarios: server ini `Mods=`, require-connivance, manual mods.txt.
    `incompatible=` is bidirectional in the **ModSelector UI** (declares one way, blocks both ways — verified)
    → the "no patch v1" decision is confirmed correct. **Hot-patch does NOT go into A** (WARN-only is enough:
-   v2.0.0 adds no new public API — the hook degrades gracefully on the v1 module, `printHookMode` nil →
-   unified); hot-patch module functions when the marker is missing → B-roadmap as the v2 API grows.
+   v2.0.0 adds no new public API — the hook degrades gracefully on the v1 module); hot-patch module
+   functions when the marker is missing → B-roadmap as the v2 API grows.
 
 ## 4. Skeleton (AGENTS.md §1.2/§9.2 compliant)
 
@@ -77,21 +78,21 @@ zul2/
 ## 5. v2 delta on top of the print hook (base spec: PRINT_HOOK_DESIGN.md)
 
 ### 5.1 Boot passthrough fix (kills the "NO !" quirk)
-- Before settings load (`printHookMode == nil`): **passthrough `vanillaPrint(...)`** like mode=off
-  (previously nil → unified). Consequence: load-time/main-menu prints are not captured in ANY mode — accepted,
-  the docs state it clearly. Print evil is in-game spam; losing menu capture does not harm the goal.
+- Before settings load (`printHookMode == nil`): **passthrough `vanillaPrint(...)`** like mode=off.
+  Consequence: load-time/main-menu prints are not captured in ANY mode — accepted, the docs state it
+  clearly. Print evil is in-game spam; losing menu capture does not harm the goal.
 - Scenario `zul_test_print_hook.lua` updates the expectation (load-time print → console).
 - First read, 2026-12-13, after the manual test: `initializeZUL` loads at `OnGameBoot` on a server
   only. In single-player the engine loads the sandbox of the save after `OnInitWorld`
-  (`IsoWorld.java:1918-1923`). On a client, `OnGameBoot` fires from `Core.ResetLua`
+  (`IsoWorld.java:1918-1923` on 42.22.2, `:1931-1936` on 42.23.0). On a client, `OnGameBoot` fires from `Core.ResetLua`
   (`Core.java:3576` on 42.22.2, `:3611` on 42.23.0), which `ConnectToServerState.java:126`
   calls as `ResetLua("client", …)`, before the sandbox arrives: the sandbox comes through
   `receiveSandboxOptions` (`:131-135`), called at `:435`. So on a client and in single-player
   the first read is `OnInitGlobalModData`. Before the change, four lines of the world
   initialization went to the sink in SP in every mode (manual test G1). Game versions: these
   lines were read on 42.22.2 on 2026-12-13; `ConnectToServerState.java:126`, `:131-135` and
-  `:435` were read again on 42.23.0 on 2026-12-20 and are the same there; `Core.java:3611` was
-  read on 42.23.0 on 2026-12-26.
+  `:435` were read again on 42.23.0 on 2026-12-20 and are the same there; `Core.java:3611` and
+  `IsoWorld.java:1931-1936` were read on 42.23.0 on 2026-12-26.
 
 ### 5.2 Size-aware rotation (APPROVED — kills the 10MB recreate consequence)
 - When the engine recreates the file at >10000 KB, all the old content is lost (F5). Under print-evil (~1MB/s) the
@@ -120,7 +121,7 @@ zul2/
 - A wrapper installed BEFORE ZUL: cannot be detected — the chain is still preserved (our vanillaPrint = their wrapper);
   the docs state the limitation clearly.
 
-### 5.4 Latch WARN (deferred minor #5 — USER problem)
+### 5.4 Latch WARN
 - The `attributionBroken` latch within the session → **one-shot WARN** via the unified sink: cause + consequence
   (prints fall to unified), symmetric with the notice at probe time.
 
@@ -140,9 +141,9 @@ zul2/
 - README badge + internal Changelog (#4) updated to 2.0.0; workshop/content prep; changelog entry
   v2.0.0 (listing: print hook, rotation, boot behavior, incompatible, migration note).
 
-### 5.8 Dev hygiene (1 commit)
-- Minors #1 (scenario comment 4/4), #2 (zul.lua-reload-first double-wrap — add note/defense if
-  cheap), #3 (`#SUB_FOLDERS`), #8 (normalize test with an id with strange characters in the scenario).
+### 5.8 Dev hygiene
+- Open: exercise the per-mod file name normalization in the game with a mod id that has strange
+  characters (§8). Gate 1 covers it on stubs (`normalizes mod IDs into safe sink names`).
 
 ## 6. Compat & migration (v1 → v2)
 
@@ -173,12 +174,10 @@ zul2/
 
 ## 9. Verification plan
 
-**3-tier pyramid — testkit tier DEFERRED [user decision 2026-11-12]:** `pz_lua_testkit`
-(<testkit path>, in development) will provide gate 1 (lua5.1 + stubs, CI)
-and gate 2 (real Kahlua2 via reflection) — specs for the pure core (`basenameOf`, `resolveBasename`,
-`sinkNameFor`, rotation counter, cap walk) **waiting for testkit integration**. Pure-core extraction
-(splitting the non-Java logic into functions taking parameters) **is still done in the restructure** — structural prep.
-Currently **in-game is the ACTIVE gate** for every verification below:
+**Three gates (`TESTS/TESTING.md`)** verify the design: Gate 1 runs the specs of `TESTS/specs/` on
+plain Lua with clean-room stubs, Gate 2 the specs of `TESTS/specs_gate2/` on the real Kahlua, and
+Gate 3 the scenarios of `TESTS/gate3/lib/scenarios.mjs` on a headless dedicated server. The list
+below is the verification in the game; the gates cover its items in part, or not at all.
 
 1. Benchmark the 4 scenarios (5.5) — Unified ≤ vanilla, figures go into README.
 2. Dedicated server (5.6).
@@ -195,9 +194,6 @@ Currently **in-game is the ACTIVE gate** for every verification below:
 | Q1 | Which id do the test mods bind for v2? | `zul_test*/42/mod.info` → `require=zul2`; **dev-only** in `project.json` (`build.devOnly`), so the Workshop build never contains them. Local dev-aliases (zul_dev/zul_test_dev junctions) are the dev machine's business and do not bind the repo |
 | Q2 | Dual-install acceptance bar by mod-list order (WARN does not fire in every order) | **Finalized: WARN must fire in EVERY order** — identity/conflict check is registered OUTSIDE the `firstInstall` guard. Order [v1,v2] (v1 stale hook runs silent): the boot-check catches `print ~= hookedPrint` → WARN + docs record "stale v1 hook behavior" as a limitation. NO takeover re-wrap (double-logging) — B-roadmap. Duplicate sandbox option rows when force-enabled → observed-and-documented |
 | Q3 | Does rotation cover logImpl? | **Print sinks only** (§5.2 scope); logImpl keeps immediate write; the wording of §8 is revised; buffered structured logs → B-roadmap |
-| Q4 | `incompatible=` one-directional → v1 companion patch? | **THEIRS — answered: NO patch v1.** One-way dual-enable through the server ini remains feasible → docs limitation; the identity WARN (the layer outside the guard) is the last layer. Planning still verifies the enforcement direction (expert/$V) so the docs are accurate |
-| Q5 | workshop/content prep for the 2nd item? | **THEIRS — answered on 2026-12-13: one Workshop item for both mod ids. `workshop.id` is not swapped: `zul` (v1, a frozen copy of `v1:zul`) and `zul2` ship together in the item.** It replaces the earlier answer (a second item, with `workshop.id` swapped in project.json when publishing v2). Artifact: zul2 own changelog entry in `workshop/changelog.txt` (v2.0.0 at the top of the file); project.json publishing wiring is a matter for upload time |
+| Q4 | `incompatible=` one-directional → v1 companion patch? | **THEIRS — answered: NO patch v1.** One-way dual-enable through the server ini remains feasible → docs limitation; the identity WARN (the layer outside the guard) is the last layer |
+| Q5 | workshop/content prep for the 2nd item? | **THEIRS — answered on 2026-12-13: one Workshop item for both mod ids. `workshop.id` is not swapped: `zul` (v1, a frozen copy of `v1:zul`) and `zul2` ship together in the item.** Artifact: zul2 own changelog entry in `workshop/changelog.txt` (v2.0.0 at the top of the file); project.json publishing wiring is a matter for upload time |
 | Q6 | Attribution walk ceiling (base spec: 5 examined frames) | **RATIFIED: 12** — debug run 5 placed the caller at examined 6 (sawHook=true, basename=nil), so cap 5 silently unattributes every print; 12 keeps the hard bound (~24 Java calls worst case, opt-in mode) and covers nested print wrappers |
-
-Precondition for planning: verify `incompatible=` enforcement direction + `OnGameBoot` timing via $V
-(or an ask-expert round) — needs the user to grant path/permission.
