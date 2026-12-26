@@ -218,6 +218,8 @@ Consequences:
 - **`media/lua/client/*` does not run on a dedicated server.** Don't put anything the server needs there.
 - In SP, client and server code share **one Lua state**, and both `isClient()` and `isServer()` are `false`. [src] `LuaManager.java:4073-4091` (`isServer = GameServer.server`, `isClient = GameClient.client`, `isMultiplayer = client || server`)
 
+**A second load of `shared` and `client` always comes with a new Lua state [src].** Each of the three callers of the no-argument `LoadDirBase()` calls `LuaManager.init()` first: the boot (`GameWindow.java:981`, then `:984`); `Core.ResetLua(activeMods, reason)` (`Core.java:3521-3614`: `init()` at `:3559`, `LoadDirBase()` at `:3598`; it is called from `ConnectToServerState.java:126` when a client connects, and from `Core.CheckDelayResetLua` (`Core.java:3621-3627`) after the mod list or the options changed); and `IngameState.exit()` (`IngameState.java:799`: `init()` at `:1002`, `LoadDirBase()` at `:1071`), the end of the in-game state. `init()` (`LuaManager.java:1072-1122`) builds a new environment and registers the events again: the files of `shared` and `client` run again in it, and what a mod changed at run time is gone. `OnGameBoot` fires after each of the three loads (`GameWindow.java:658`, `Core.java:3611`, `IngameState.java:1078`); `ResetLua` also fires `OnMainMenuEnter` and `OnResetLua(reason)` (`Core.java:3612-3613`). Inside one Lua state a file of these folders runs once: `done` is a local of `LoadDirBase` (`LuaManager.java:1189`), and no caller loads a folder twice without `init()` first. A dedicated server calls `init()` once, before its loads (`GameServer.java:1427`).
+
 ### 1.5 Side detection cheat-sheet
 ```lua
 local SP          = not isClient() and not isServer()
