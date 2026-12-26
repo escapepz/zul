@@ -8,6 +8,9 @@
 > Evidence: vanilla source at `e309540` on `main` (the game reports 42.22.2). `AGENTS.md` line
 > numbers are for 42.21.0; the Umbrella stubs are 42.22.0. Tags as in `AGENTS.md` ([src], [obs],
 > [inf]).
+> Line numbers that the record gives for a file of the repository or of the game are those of
+> the day its passage was written; they are not moved when a file changes. A passage is found by
+> its words.
 >
 > **Corrected on 2026-12-13, in the review of Task 2 of the first plan (the text below keeps the
 > approved wording).** This document says twice that an MP client has the sandbox of the session
