@@ -107,14 +107,6 @@ TESTS\run_gate2.cmd --ctx server        :: extra args forwarded straight to PzKa
 
 ### Gate 2 known gaps
 
-- **`triggerEvent` silent no-op: FIXED upstream (0.2.1)** — cause:
-  `LuaManager.<clinit>` creates its own `KahluaThread` and assigns it to
-  `LuaManager.thread`; the old runner does not repoint this field → `IsMainThread()`
-  false → the event is `QueueEvent`-ed permanently (diag 2026-11-20). 0.2.1 wires
-  `LuaManager.thread` into the runner's thread + adds regression spec
-  `trigger_event_spec` on the testkit side. The zul suite keeps the real-dispatch specs (they
-  assert that `OnGameBoot` and `OnInitWorld` leave the settings unloaded in SP) as a standing pin
-  of the fix.
 - **Ctx derived from `isServer()`/`isClient()` cannot be used at Gate 2**:
   the real statics read `GameServer.server`/`GameClient.client` — never
   boot → always false regardless of `--ctx`. Ctx can only be observed via
@@ -179,9 +171,8 @@ Not stubbed but swapped: `getTimestampMs` is replaced by a frozen clock (`clockN
 
 ## Sequencing Constraints (print hook)
 
-Mod mode removes all the old per-process sequencing constraints (cache/latch/buffer
-persisting between the suites are gone): `reset_per_test` is ON by default when `mod` is present
-— the runner wipes the contract-require cache + clears Events before each test.
+`reset_per_test` is ON by default when `mod` is present: the runner wipes the contract-require
+cache + clears Events before each test.
 
 - **Module state fresh per test**: buffers, `basenameCache`/`sinkNameCache`
   and the one-shot latch (`attributionBroken`, notice `degradeNoticeSent`) reset
@@ -199,22 +190,13 @@ persisting between the suites are gone): `reset_per_test` is ON by default when 
 
 ## Findings
 
-- **zul2 `identityWarned`: FIXED** — `local identityWarned = false` has been declared
-  at file scope (`zul_print_hook.lua`); the identity-mismatch path is now
-  strict-safe and tested: Gate 1 `zul_print_hook_spec.lua` (routes every print to the
-  console with one warning) and the Gate 2 print-hook spec.
-- **Testkit `mock()` no-arg: FIXED upstream (0.1.1)** — `__index` dead-code
-  has been dropped, reading an unknown key returns nil like pure Lua. The suite keeps the `mock(fn)` pattern
-  (always passing impl) — valid with the new mock, no need to remove.
-- **Testkit allowlist 4 event PZ: FIXED upstream (0.1.1)** —
-  `OnTickEvenPaused`/`OnSave`/`OnInitWorld`/`OnServerStarted` have been added to
-  `events_list.lua` + Gate 2 parity verified. The suite keeps the calls
-  `LuaEventManager.AddEvent(...)` — idempotent when the name already exists, kept as
-  statement of intent.
-- **Checker false-positive: the 7 remaining game-globals** (`SandboxVars` + 6
-  frame/file APIs — stubbed in `TESTS/stubs/` but the checker only harvests
-  core stubs) — item #3: a `--known <stub-dir>` mechanism is needed in the checker before
-  the gate can go into pre-push. Currently run manually.
+- **`mock` is called with an implementation.** The specs use `mock(fn)` (`specs/zul_core_spec.lua`).
+  The `mock` of the kit reads an unknown key as nil, with or without an implementation.
+- **The checker of the kit is not run in this repository.** `check_globals` knows its baseline
+  and, with `--stdlib`, the globals of the core stubs of the kit. The seven game-globals that
+  `TESTS/stubs/zul2_stubs.lua` stubs (`SandboxVars` and the six frame/file APIs) are in neither,
+  so the checker would report them as unknown. "No Invented APIs" is enforced by the strict pass
+  (`--strict`), which pre-push runs (`lefthook.yml`).
 
 ## Known Gaps
 
