@@ -143,7 +143,12 @@ zul2/
 
 ### 5.8 Dev hygiene
 - Open: exercise the per-mod file name normalization in the game with a mod id that has strange
-  characters (§8). Gate 1 covers it on stubs (`normalizes mod IDs into safe sink names`).
+  characters (§8). Gate 1 covers it on stubs (`normalizes mod IDs into safe sink names`), and the
+  game source of 42.23.0 was read for it on 2026-12-26: the engine keeps an id as written
+  (`ChooseGameInfo.java:324-327`), finds the mod by it (`getModDetails`, `:136-152`, through
+  `getModFileReader`, `LuaManager.java:5250-5275`) and opens the file from the name ZUL hands it
+  (`LoggerManager.getLogFilePath`). An id outside `A-Z a-z 0-9 _ . -` only loses mod storage there
+  (`ModStorage.forMod` throws).
 
 ## 6. Compat & migration (v1 → v2)
 
@@ -167,7 +172,7 @@ zul2/
 
 - Menu/MP-quit loses ≤ the last buffer; **the structured files (`<ts>_ZUL.txt`, `<ts>_<modID>.txt`) still undergo
   engine 10MB recreate** — rotation only covers print sinks (§5.2 scope); a wrapper installed before ZUL cannot
-  be detected; per-mod file name normalization exists but has not been exercised with a real id with strange characters.
+  be detected; per-mod file name normalization exists but has not been exercised with a real id with strange characters (the game source of 42.23.0, read on 2026-12-26, has no path where such an id is handled differently); two ids that differ only in the characters the file name replaces (`my.mod` and `my_mod`) share one file.
 - Rotation cap 10: the last file (`_10`) still undergoes engine recreate when it exceeds 10MB on its own — accepted.
 - Dual-install through server ini/require-connivance bypasses `incompatible=` (Java does not enforce) —
   the identity WARN is the last layer; stale v1 hook behavior in the [v1,v2] order is documented (§10 Q2).

@@ -24,7 +24,7 @@ Limitations that remain:
 - Quitting from the main menu (or an MP client quitting without saving) can still lose the last buffered lines (≤100 per sink).
 - A dual-install forced via server ini bypasses `incompatible=` (Java does not enforce it) — the identity WARN is the last layer of protection.
 - A print wrapper installed **before** ZUL loads cannot be detected (the conflict WARN only fires for wrappers installed after ZUL); the chain is preserved — ZUL's saved vanilla `print` reference is that wrapper.
-- Per-mod print file names are normalized ASCII-safe (characters unsafe on Windows/Unix file systems become `_`, length capped) — implemented, but not yet exercised in-game with real weird-character mod ids.
+- Per-mod print file names are normalized ASCII-safe (characters unsafe on Windows/Unix file systems become `_`, length capped). Checked against the game source, version 42.23.0: the game keeps a mod id as written in `mod.info`, finds the mod by it, and opens the log file from the name ZUL hands it, so such an id breaks neither the attribution nor the file. Not yet exercised in-game with real weird-character mod ids.
 
 Benchmark numbers for zul2 are pending (in-game `ZUL_StartPrintBenchmark()` console runs).
 
@@ -146,7 +146,7 @@ Since v2 (mod id `zul2`), ZUL can intercept the global `print()` function and ro
 
 - **Disabled**: once ZUL has read the sandbox settings of the session, in-game `print()` behaves exactly as vanilla — everything goes to the console. Prints before that first read (mod load-time, main menu, and the start of the world on a client and in single-player) also go to the console, in every mode: the mode is unknown until then.
 - **Unified (default)**: every intercepted print is buffered and flushed to a single session file: `Zomboid/Logs/<session>_ZUL_Prints.txt`.
-- **Per Mod**: prints are attributed to the source mod via callframe inspection and written to `Zomboid/Logs/<session>_<modID>_prints.txt`. The mod ID is normalized for the file name (characters unsafe on Windows/Unix file systems become `_`, length capped), so unusual mod IDs cannot break file creation.
+- **Per Mod**: prints are attributed to the source mod via callframe inspection and written to `Zomboid/Logs/<session>_<modID>_prints.txt`. The mod ID is normalized for the file name (characters unsafe on Windows/Unix file systems become `_`, length capped), so unusual mod IDs cannot break file creation (checked against the game source, version 42.23.0).
 
 Notes:
 
@@ -161,6 +161,7 @@ Notes:
 - Mods that cache `local print = print` before ZUL loads bypass the hook (load order dependent).
 - Java-side `DebugLog`/logging cannot be intercepted — only Lua `print()` calls are captured.
 - Quitting to desktop from the main menu (or an MP client quitting without saving) may lose the last ≤100 buffered lines.
+- In Per Mod mode, two mod IDs that differ only in characters the file name replaces (`my.mod` and `my_mod`), or only after the 48th character, share one print file.
 - Files are session-scoped, and two kinds of file follow two rules. A print sink (`<session>_ZUL_Prints.txt`, `<session>_<modID>_prints.txt`) is rotated by the hook at about 8 MB into at most ten files (`_2` to `_10`); past the tenth, the last file is kept and the engine recreates it. A structured log file (`<session>_<modID>.txt`, the lines of `ZUL.info` and the other level methods) is not rotated by ZUL: the engine recreates it above 10 MB and its old content is lost.
 - In Per Mod mode, mods that share a script basename (e.g. two mods with the same `main.lua`) cannot be told apart, and their prints fall back to the unified file.
 
