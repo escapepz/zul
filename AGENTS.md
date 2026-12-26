@@ -312,7 +312,7 @@ Avoid or replace:
 | `io.*` | `getModFileReader(modId, path, create)`, `getFileReader/Writer` (Zomboid cache dir), `getFileInput/Output` [src `LuaManager.java:5189-5866`; `getModFileWriter`, which 42.21.0 had, is gone in 42.23.0] | `io.*` does not exist; Java I/O helpers are sandboxed |
 | `coroutine.*` | state machines across ticks (see §4) | 0 vanilla uses; `Coroutine` class is debug-only |
 | `pcall` around everything | use it targeted (see §7) | errors are already isolated per event callback |
-| `loadstring` | direct function references | Exists (runs in global env without sandboxing), but 0 vanilla uses in 42.23.0 (42.19.0 still had 8 in legacy context-menu glue) |
+| `loadstring` | direct function references | Not a Lua global on 42.23.0 as far as the decompiled source and the Umbrella stubs show (`LuaManager.java` has no `@LuaMethod` of that name, and the stubs have none); 0 vanilla uses in 42.23.0 (42.19.0 still had 8 in legacy context-menu glue). Not proven for the base library of the VM, which the decompiled source does not hold: unverified |
 
 **File I/O traps [src]:**
 - All file I/O helpers enforce a `hasRelativePath` check that **blocks `..` path traversal**, preventing escape from the sandboxed cache or mod directories.
@@ -621,7 +621,7 @@ Events.OnServerCommand.Add(function(module, command, args) ... end)
 - **Agent Rule:** Do **NOT** run project build/lint/watch commands directly unless the user explicitly asks for it. (Read-only lookup checks in *Source lookup protocol* are exempt, and so are the commands that the section *Development workflows* names, for the controller of a session).
 - Build: `pnpm build` (`= pzstudio clean && pzstudio build`); watch: `pnpm watch`; clean: `pnpm clean`; update the Umbrella stubs: in `.libraries`, `git fetch --depth 1 origin tag <release tag>` and `git checkout --detach <its commit>`; in the root, `git add .gitmodules .libraries` after the comment line of `.gitmodules` names the new tag and hash (`pnpm update` is the command of the package manager and `pnpm run update` refreshes the templates of the build tool; neither updates the stubs). Then update the two places of this file that name the tag of Umbrella: the table of sources and the heading of the recipes.
 - Format: `pnpm format` (StyLua); check: `pnpm format:check`. Filename lint: `pnpm exec ls-lint`.
-- Pre-commit (`lefthook`) runs `ls-lint` + `stylua -c` on staged `*.lua`. No test framework; verify in-game via `pnpm watch`. Single-file lint check: `pnpm exec stylua -c path/to/file.lua`.
+- Pre-commit (`lefthook`) runs `ls-lint` + `stylua -c` on staged `*.lua`. The tests are the three gates ("Development workflows", "Gates and stops"; `TESTS/TESTING.md`); what they cannot see is verified in game. Single-file lint check: `pnpm exec stylua -c path/to/file.lua`.
 
 ### 9.2 Code Style & Naming Conventions
 - **StyLua:** 4-space indent, LF line endings, 100 column width, Lua 5.1 syntax.
