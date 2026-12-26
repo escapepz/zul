@@ -1,9 +1,7 @@
 # Design: Print Hook — intercepting the global `print` → file log (ZUL 2)
 
-> **STATUS: FINAL — every question has been closed (builder check 7/7), waiting for the user to approve moving on to
-> writing-plans.** Worktree `<worktree>`,
-> branch `feat/print-hook`, base ece44c0. This doc replaces the draft
-> `docs/PRINT_HOOK_DESIGN.md` (deleted).
+> **STATUS: built on `v2-dev`.** The hook is verified by Gate 1, Gate 2 and Gate 3 (`TESTS/TESTING.md`); the checks
+> that need a human in the game are in section 7.
 
 ## 1. Intent & why
 
@@ -16,7 +14,7 @@ no throwing into the code of the mod calling print.
 ## 2. Goals / Non-goals / Anti-goals
 
 **Goals**
-- Unified sink always operates (default on): every `print` → 1 log file instead of the console.
+- Unified sink operates by default, once ZUL has read the sandbox of the session: every `print` → 1 log file instead of the console. Before that first read, prints go to the console (boot passthrough: `docs/ZUL_V2_FIXES_AND_GATE3_DESIGN.md`, section 5.1).
 - Per-mod attribution (opt-in): a separate file per mod, using the mod ID.
 - Per-print cost in Unified mode ≤ vanilla print cost.
 - Strong lag-reduction lever: `GlobalLogLevel ≥ WARN` → print is dropped outright (taking advantage of the existing gate).
@@ -38,17 +36,17 @@ no throwing into the code of the mod calling print.
 - Kahlua2 Lua 5.1: no `debug.*`, no `_G`, no `os.*`/`io.*`; `select`/`table.wipe` OK.
 - AGENTS.md is the authority: StyLua 100 col / 4-space / LF; filename `snake_case.lua`; localize
   stdlib/Java globals; own counter, not `#t`; event idempotent; do not run build/lint/watch
-  when the user does not ask for it; no test framework → verification in-game via `pnpm watch`.
+  when the user does not ask for it; the hook is verified by the three gates (`TESTS/TESTING.md`).
 - API must be looked up in Umbrella (`.libraries/library`) before use.
 
-## 4. Engine facts verified (decompiled source, 3 ask-expert rounds)
+## 4. Engine facts and their sources (lines of `LuaManager.java` on 42.23.0)
 
 | # | Fact | Source |
 |---|---|---|
-| F1 | `debug` lib does not exist (`LuaManager.java:85-105,1085`) (42.23.0) | [src] |
-| F2 | **Chunkname vs prototype fields** (CORRECTED in-game run 2, 2026-11-12): `getFilenameOfCallframe` returns `prototype.filename` = `FuncState.currentfullFile` = **FULL PATH** of the form `"media/lua/shared/x.lua"` (separator `/`), NOT basename — the basename lies in `prototype.file` = `currentFile` (:1352); the chunkname basename is only the arg passed into `loadis` (:1369); null for a Java frame (:6285-6288). Evidence: run 2 gave `callframeOk=false, mapLegOk=true` when comparing directly against basename; `toString2` verbatim does `filename:replace("/", File.separator)` + check `contains("\mods\")` — only valid if filename is a path. Every comparison/probe must derive the basename (helper `basenameOf` in the hook) | [src verbatim + in-game] |
-| F3 | Callframe APIs are NOT gated by `Core.debug`, they run in production: `getCurrentCoroutine` (:3711-3714), `getCallframeTop` (:6512), `getCoroutineCallframeStack(c,n)` (:6537-6540) | [src] |
-| F4 | Thread caveat: `getCurrentCoroutine` hardcodes `LuaManager.thread` (:3713) → need to self-validate | [src] |
+| F1 | `debug` lib does not exist (`LuaManager.java:85-105,1086`) (42.23.0) | [src] |
+| F2 | **Chunkname vs prototype fields** (a real run showed it): `getFilenameOfCallframe` returns `prototype.filename` = `FuncState.currentfullFile` = **FULL PATH** of the form `"media/lua/shared/x.lua"` (separator `/`), NOT basename — the basename lies in `prototype.file` = `currentFile` (the name handed to the compiler, `LuaManager.java:1445`); the chunkname basename is only the arg passed into `loadis` (`:1446`); `getFilenameOfCallframe` returns `closure.prototype.origin.filename()`, null for a Java frame (`closure == null`, `:6248-6251`). A real run gave `callframeOk=false, mapLegOk=true` on a direct comparison against the basename; `toString2` verbatim does `filename:replace("/", File.separator)` + check `contains("\mods\")` — only valid if filename is a path. Every comparison/probe must derive the basename (helper `basenameOf` in the hook) | [src verbatim + in-game] |
+| F3 | Callframe APIs are NOT gated by `Core.debug`, they run in production: `getCurrentCoroutine` (`LuaManager.java:3817-3820`), `getCallframeTop` (`:6477-6480`), `getCoroutineCallframeStack(c,n)` (`:6502-6505`) | [src] |
+| F4 | Thread caveat: `getCurrentCoroutine` hardcodes `LuaManager.thread` (`:3819`) → need to self-validate | [src] |
 | F5 | `writeLog(name, logs)` = per-name file: `<cache>/Logs/[ts]_<sanitized-name>.txt`, PrintStream **flushes each call**, does not go to console.txt, format `[dd-MM-yy HH:mm:ss.SSS] <logs> .` (multi-line goes intact as 1 record), cap 10000 KB recreate loses the old one, `FileName.sanitize` handles the characters (`LuaManager.java:7710-7712`, `LoggerManager/ZLogger`) (42.23.0) | [src] |
 | F6 | `getFileWriter` whitelists `{ini,cfg,txt,log,json}`, itself mkdirs the parent, PrintWriter without autoFlush, **no flush() for Lua** → do not use | [src] |
 | F7 | **`LuaClosure.toString2` (located under `getLuaStackTrace`) MUTATES `PauseBuggedModList`** (`LuaClosure.toString2`, a class the decompiled source does not hold; under `getLuaStackTrace`, `LuaManager.java:6507` on 42.23.0): every mod frame → `rawset(mod.getName(), true)` → the vanilla pause-screen attaches the bugged mod flag. Tag = `Mod.getName()` = display name from `mod.info` (translation-able, ≠ ID). Two different formats: ` | MOD: <name>` (toString2) vs `(MOD:<name>)` (StackTraceElement) | [src, verbatim] |
@@ -61,7 +59,7 @@ Three ways to build attribution, the common floor is the unified sink (every app
 
 | Approach | Mechanism | Pros | Cons |
 |---|---|---|---|
-| **A. Parse `MOD:` from `getLuaStackTrace`** | trace string per print | short code, "native mod tag" | expensive (full-stack string every print); format was once [inference] |
+| **A. Parse `MOD:` from `getLuaStackTrace`** | trace string per print | short code, "native mod tag" | expensive (full-stack string every print); two tag formats by code path, read in the source (F7) |
 | **B. Callframe walk + lazy map** | `getCurrentCoroutine` + `getCallframeTop` + a walk of at most 12 examined frames + `getFilenameOfCallframe` → basename → map via `getModFileReader` probe | cheap (~2-6 Java calls, no string building), verified production-safe, self-validates the thread | basename collision → ambiguous → unified; ~80 lines of map code |
 | **C. Hybrid probe A→B** | runtime probe chooses A, B if it fails | "A is cheap in code" if format is OK | 2 code paths + 2 failure surfaces |
 
@@ -89,7 +87,8 @@ mandatory (architecture, not an option).
 ### 6.2 Install & anti-recursion
 
 - New file `zul_print_hook.lua` (shared/, sorts after `zul_init.lua` → runs in every env, installs the hook
-  at top-level = earliest).
+  at top-level = earliest). The internal layout of the file (the order of the locals, the names of the
+  internal variables) follows the conventions of AGENTS.md §9.
 - `vanillaPrint = print` captured **1 time**, guard `ZUL._printHookInstalled`, keep the original on
   `ZUL._vanillaPrint` (hot-reload does not double-wrap).
 - `print = hookedPrint` assigned directly to the global (NOT via `_G`).
@@ -110,8 +109,8 @@ mandatory (architecture, not an option).
   **exclusively in the OnTick-flusher** → per-print costs no additional Java call beyond vanilla.
 - Flusher event: **`Events.OnTickEvenPaused`** (throttle getTimestampMs 2s, early-return when
   empty) instead of OnTick — covers pause too; [builder-check Q3] main-menu/MP-quit-to-desktop still
-  may lose ≤ the last buffer (no verified exit event) — stated clearly in the README, accepted
-  limitation #4.
+  may lose ≤ the last buffer (no verified exit event) — stated in the README, under "Print Hook",
+  "Limitations".
 - **Flush failure policy [builder-check Q7 — the author's call]:** `writeLog` is called in pcall;
   fail → degrade the chunk via `vanillaPrint` once + clear the buffer (the rate is limited by the
   2s flusher cadence — no console spam per print, no lost lines, memory bounded).
@@ -125,7 +124,7 @@ mandatory (architecture, not an option).
   ends the print **before attribution**, the cheapest drop, only when the attribution is not usable:
   before the probe, after a leg of it failed, once `attributionBroken` is latched. With a usable
   attribution the line is built and the print is attributed first, so that a mod ZUL does not manage
-  still gets its line on the console; the gate decides for the rest (§9, Round P).
+  still gets its line on the console; the gate decides for the rest (§8).
 - Accepted format quirk (F5): only the first line of the record has a timestamp, there is ` .` at the end of the chunk,
   file session-scoped by StartupTimeStamp, cap 10MB recreate loses the old one. The hook rotates a sink below that
   cap: at 8 MB (`ROTATE_BYTES`, `zul_print_hook.lua`) the sink takes its next name, `base_2` up to `base_10`
@@ -133,22 +132,17 @@ mandatory (architecture, not an option).
 
 ### 6.4 Attribution Mechanism B (PerMod mode)
 
-- **Processing order for each print (PerMod):** passthrough check (`shouldApplySandboxSettings(modID)`
-  — only when modID has been attributed) → global gate (§6.3) → attribution → sink.
-  Wait: passthrough needs modID, the gate needs to come before attribution to drop early → execution: global gate
-  runs first (drop every print blocked by level, including those of an excluded mod? NO — an excluded mod goes
-  through passthrough vanillaPrint, skipping the gate) → the actual order: (1) if the line is already known to belong to an excluded
-  mod → passthrough; because modID is only known after attribution, the planned execution: global gate
-  first → attribution → if excluded → passthrough again via vanillaPrint. **These order
-  details are left to the builder to finalize while keeping the semantics unchanged: an excluded mod is never gate
-  dropped, and a print that does not pass the gate incurs no attribution cost. As built, the second rule
-  holds in Unified mode and in Per Mod mode without a usable attribution: there the print ends before a
-  line is built. In Per Mod mode with a usable attribution the line is built and the walk is paid before
-  the gate, by design: a mod ZUL does not manage gets its line on the console, and the gate decides for
-  the rest (§9, Round P).**
+- **Processing order for each print (PerMod):** build the line → attribution → passthrough for a mod ZUL
+  does not manage (`shouldApplySandboxSettings(modID)`) → global gate (§6.3) → sink. The passthrough needs
+  the mod ID, so it cannot run before the attribution. A mod ZUL does not manage must keep its line on the
+  console whatever the level, so the gate runs after the passthrough. A print that the gate then drops has
+  paid for the line and the walk (cheap: at most 12 examined frames, a cached basename) — no buffer, no
+  `writeLog`. Without a usable attribution Per Mod is the unified path: the gate ends the print before a
+  line is built, as in Unified mode (§8).
 - Walk: `coro = getCurrentCoroutine()` → `top = getCallframeTop(coro)` → iterate over
   `getCoroutineCallframeStack(coro, i)` from `top-1` descending, **cap 12 examined frames**
-  (`ATTRIBUTION_MAX_FRAMES`; it was 5 until verification run 5, 2026-11-12): skip
+  (`ATTRIBUTION_MAX_FRAMES`. A run in the game showed that the frame of the hook is the 5th examined and the
+  caller the 6th, so the cap cannot go below 6; the note is at the constant in `zul_print_hook.lua`): skip
   Java frames (`getFilenameOfCallframe` = nil, F2) + skip the hook's chunkname frame → the first basename.
 - **Self-validate (F4):** the walk must meet ≥1 frame with chunkname `"zul_print_hook.lua"`; if not →
   `attributionBroken` flag (not retried within the session) → unified.
@@ -180,64 +174,69 @@ mandatory (architecture, not an option).
   OnInitGlobalModData, OnInitWorld, OnGameStart, OnServerStarted — [builder-check Q4] because
   OnGameStart does not fire on a dedicated server): `getCurrentCoroutine()` non-nil?
   `getCallframeTop` ok? does the walk see the hook frame? Fail → attribution off → unified.
-- Since 2026-12-13 `initializeZUL` reads on four of them: `OnGameBoot` loads on a server only
-  (a dedicated one, or the server process a co-op host starts), a client and single-player load at
-  `OnInitGlobalModData`, and it no longer reads at `OnInitWorld` (README, "Initialization
-  Lifecycle").
+- `initializeZUL` (`zul_init.lua`) does not read at `OnInitWorld`: in single-player the engine loads the
+  sandbox of the save after that event, so there is nothing to read then (README, "Initialization
+  Lifecycle"). It reads on the other four: at `OnGameBoot` on a server only (a dedicated one, or the
+  server process a co-op host starts), at `OnInitGlobalModData` on a client and in single-player, and
+  again at `OnGameStart` and `OnServerStarted`.
 - Map-leg sanity (builder-check Q2), as built: `getModFileReader("zul2",
   "media/lua/shared/zul2/zul.lua", false)` with the mod id of ZUL 2 itself — nil → the leg is dead
   → PerMod degrades to unified (not silent).
 
-### 6.6 Sandbox option plumbing (Task 1)
+### 6.6 Sandbox option plumbing
 
 - `zul.lua`: `printHookMode = nil` added to `ZUL.sandboxOptions`; `loadSandboxOptions` reads
   `SandboxVars.ZUL.PrintHookMode` (enum 1-3) → map `[1]="off",[2]="unified",[3]="permod"`
-  (the existing `levelMap` pattern); nil → the hook defaults to "unified".
+  (the existing `levelMap` pattern); a value the map does not know → "unified".
+- Until the first read the mode is `nil`, and the hook lets every print go to the console
+  (`getMode()` returns "off": the boot passthrough of `docs/ZUL_V2_FIXES_AND_GATE3_DESIGN.md`,
+  section 5.1).
 - `sandbox-options.txt` + `translate/en/sandbox.json` + `sandbox_en.txt`: label
   "Print Hook Mode", tooltip of 3 values, `Sandbox_ZUL_PrintHookMode_option1..3`.
 
-## 7. Left to the builder
+## 7. Verification
 
-- Internal layout of `zul_print_hook.lua` (order of local/upvalue, internal variable names) — following
-  convention AGENTS.md §9.
-- Specific content of the `zul_test_print_hook.lua` scenario (top-level print, event print,
-  `local print` bypass demo, nil/table/multiple args, simulated basename collision) — following the
-  pcall-require pattern of `zul_test_guardrails`.
-- Wording README/changelog, adjusting the buffer parameters if the benchmark (`zul_test_performance`)
-  shows it is needed.
+Gate 1 verifies the hook on stubs with `TESTS/specs/zul_print_hook_spec.lua` (the modes, the buffer and its
+flushes, the rotation, the level gate, the attribution walk, the latch, the conflict check and the identity
+mismatch), Gate 2 on the real Kahlua with `TESTS/specs_gate2/zul_gate2_print_hook_spec.lua`, and Gate 3 on
+the headless dedicated server, reading its log files and its console (`TESTS/gate3/README.md`, "The
+scenarios"). `TESTS/TESTING.md` says what each gate covers and holds the current counts; the count of Gate 1
+is `EXPECTED_TOTAL` in `TESTS/run.lua`.
 
-## 8. Verification (in-game, the user runs it via `pnpm watch`)
+In the game, the prints come from the scenario of the test mod `zul_test`,
+`zul_test/42/media/lua/shared/zul_test_print_hook.lua`: a print at the top level of the file, prints inside
+events, and `print()` with no argument, with `nil`, with a table and with several arguments. These checks
+need a human in the game:
 
-1. SP: `Zomboid\Logs\<ts>_ZUL_Prints.txt` receives lines; console.txt has fewer prints; format is correct.
-2. PerMod (NO `-debug`): prints from zul_test → `<ts>_zul_test_prints.txt`; tag fail → unified.
-3. Disabled → vanilla; `ZUL.log` still goes to the console (it logs at INFO, under the level gate); hot reload does not double-wrap.
-4. Dedicated server: server-side log file + flush on save.
-5. Benchmark before/after with `zul_test_performance` (Unified mode must be ≤ vanilla print).
+1. Single-player and an MP client: `Zomboid\Logs\<ts>_ZUL_Prints.txt` receives the lines, console.txt has
+   fewer prints, and a record has the format of F5.
+2. Per Mod on a client, without `-debug`: the prints of `zul_test` go to `<ts>_zul_test_prints.txt`; a failed
+   attribution falls back to the unified file.
+3. A hot reload of `zul_print_hook.lua` does not wrap `print` a second time.
+4. The benchmark of `zul_test_performance` (`print_benchmark.lua`, started from the Lua console with
+   `ZUL_StartPrintBenchmark()`): in Unified mode a print must not cost more than a vanilla print. No number of
+   ZUL 2 exists yet (README, "ZUL 2 (`zul2`) — what changed"); the buffer parameters are the designed ones,
+   100 lines and 2 s.
 
-## 9. Builder check — outcomes
+## 8. Seven questions and their decisions
 
-A fresh builder (general-purpose subagent) reads the doc + AGENTS.md + zul.lua/zul_init.lua, answers
-7 questions. Classification per the brainstorming process:
-
-| Q | Question | Classification | Resolution |
+| Q | Question | Kind of answer | Resolution |
 |---|---|---|---|
-| Q1 | The `GlobalLogLevel` gate dies silently when a server uses an include list; does the per-mod sink have a gate? | Minor — settled (the author's call) | §6.3: the gate reads globalLogLevel directly, bypass `shouldApplySandboxSettings`; gate before attribution when none is usable; excluded mod passthrough is never gated |
-| Q2 | What does `getActivatedMods()` return (id vs folder, casing)? Does `getModFileReader` accept that key? | Minor — settled (the author's call + probe) | §6.4/§6.5: strip `\` prefix; matching case-insensitive; sanity probe getModFileReader with "zul2" at Phase 0 — nil → PerMod degrades to unified, not silent |
-| Q3 | Flush coverage outside in-game unpaused (menu/pause/MP-quit) | Minor — settled (the author's call) | §6.3: OnTickEvenPaused flusher; menu/MP-quit loses ≤ the last buffer — stated clearly in the README (limitation #4) |
-| Q4 | Probe re-run on a dedicated server (OnGameStart does not fire) | Answered (project fact) | §6.5: five events; the probe does not read the sandbox |
-| Q5 | Per-mod sink shares a file with `ZUL.logImpl` (raw print mixes with the structured log) | **THEIRS — answered** | The user chose a separate sink: `writeLog(modID .. "_prints", chunk)` — separates print from the structured log, protects the structured log from the 10MB recreate of the print file |
-| Q6 | Who owns the 2s time check (anti-goal per-print cost) | Minor — settled (the author's call) | §6.3: the print path only checks the counter; the time check is exclusively in the flusher |
-| Q7 | Flush failure policy (memory unbounded vs console spam vs drop) | Minor — settled (the author's call) | §6.3: pcall writeLog; fail → degrade chunk via vanillaPrint + clear (rate limited by the flusher cadence) |
+| Q1 | The `GlobalLogLevel` gate dies silently when a server uses an include list; does the per-mod sink have a gate? | The author's call | §6.3: the gate reads globalLogLevel directly, bypass `shouldApplySandboxSettings`; gate before attribution when none is usable; excluded mod passthrough is never gated |
+| Q2 | What does `getActivatedMods()` return (id vs folder, casing)? Does `getModFileReader` accept that key? | The author's call, and a probe | §6.4/§6.5: strip `\` prefix; matching case-insensitive; sanity probe getModFileReader with "zul2" at Phase 0 — nil → PerMod degrades to unified, not silent |
+| Q3 | Flush coverage outside in-game unpaused (menu/pause/MP-quit) | The author's call | §6.3: OnTickEvenPaused flusher; menu/MP-quit loses ≤ the last buffer — stated in the README ("Print Hook", "Limitations") |
+| Q4 | Probe re-run on a dedicated server (OnGameStart does not fire) | A project fact | §6.5: five events; the probe does not read the sandbox |
+| Q5 | Per-mod sink shares a file with `ZUL.logImpl` (raw print mixes with the structured log) | The author's choice | The user chose a separate sink: `writeLog(modID .. "_prints", chunk)` — separates print from the structured log, protects the structured log from the 10MB recreate of the print file |
+| Q6 | Who owns the 2s time check (anti-goal per-print cost) | The author's call | §6.3: the print path only checks the counter; the time check is exclusively in the flusher |
+| Q7 | Flush failure policy (memory unbounded vs console spam vs drop) | The author's call | §6.3: pcall writeLog; fail → degrade chunk via vanillaPrint + clear (rate limited by the flusher cadence) |
 
-- **Final-review note (spec trade-off, finalized):** §6.4's "excluded mod is never
-  gate-dropped" and "a print blocked by the gate incurs no attribution cost" exclude each other —
-  passthrough needs modID, which only attribution can provide; the plan chooses the order
-  attribute → passthrough → gate, keeping the first constraint unchanged. Consequence: PerMod mode when the lever
-  is raised, a print blocked by the gate still pays the walk cost (cheap: cap 12 examined frames, cache
-  basename) — no buffer, no writeLog.
-- **Round P (2026-12-20):** the gate runs before the line is built everywhere except Per Mod
-  with a usable attribution (the early return after the off check in `hookedPrint`, on one
-  decision: the mode, both legs of the probe, the latch not taken); a print under a closed gate
-  costs no `tostring` and makes no string. Per Mod with a usable attribution keeps the order
-  above; without one — before the probe, after a leg of it failed, once `attributionBroken` is
-  latched — it is the unified path.
+- **The order that is built.** Two rules pull against each other: an excluded mod is never gate-dropped,
+  and a print blocked by the gate incurs no attribution cost. The passthrough needs the mod ID, and only the
+  attribution can provide it, so one print cannot have both. The gate runs before the line is built
+  everywhere except Per Mod with a usable attribution (the early return after the off check in `hookedPrint`
+  decides it in one test: the mode, both legs of the probe, the latch not taken). Outside that case a print
+  under a closed gate costs no `tostring` and makes no string. Per Mod with a usable attribution keeps the
+  order of §6.4: when the lever is raised, a print that the gate then drops has still paid for the line and
+  the walk (cheap: at most 12 examined frames, a cached basename) — no buffer, no `writeLog`. Per Mod
+  without a usable attribution — before the probe, after a leg of it failed, once `attributionBroken` is
+  latched — is the unified path.
