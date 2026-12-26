@@ -3,4 +3,4 @@ id=zul_test_guardrails
 description=
 poster=poster.png
 icon=icon.png
-require=zul2
+require=zul2_dev

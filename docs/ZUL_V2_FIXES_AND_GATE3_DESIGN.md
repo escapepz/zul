@@ -80,13 +80,14 @@
 >   so their files exist and hold their INFO lines.
 >
 > **Changed on 2026-12-26, by the decision of the owner (the text below keeps the approved
-> wording).** `zul_test` and `zul_test_dep` say `require=zul2_dev` in `mod.info`, no longer
-> `require=zul2`. Both are built into the development output of the build only, where the
-> framework has the id `zul2_dev`, and the engine reads every id of `require` as a hard need
+> wording).** The four test mods, `zul_test`, `zul_test_dep`, `zul_test_guardrails` and
+> `zul_test_performance`, say `require=zul2_dev` in `mod.info`, no longer `require=zul2`. All
+> four are built into the development output of the build only, where the framework has the id
+> `zul2_dev`, and the engine reads every id of `require` as a hard need
 > [src] (`ZomboidFileSystem.loadModAndRequired`, 42.23.0): with the old line, that output alone
 > could not load them. Gate 3 loads the framework from the main item, under `zul2`, and rewrites
-> that line in its copy (`TESTS/gate3/README.md`). Where this record says `require=zul2` for the
-> two test mods, read the new line.
+> that line in its copy of `zul_test` and `zul_test_dep` (`TESTS/gate3/README.md`). Where this
+> record says `require=zul2` for the two test mods, read the new line.
 
 ## 1. Intent and why
 
