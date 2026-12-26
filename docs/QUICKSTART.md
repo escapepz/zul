@@ -17,7 +17,7 @@ local logger = ZUL.new("YourModName")
 
 -- Now you can log!
 logger:info("Your message here") -- Goes to mod log file
-logger:log("Direct console log") -- Prints directly to console
+logger:log("Direct console log") -- Prints directly to console (nothing at WARN or above)
 ```
 
 ## Common Patterns
@@ -50,7 +50,7 @@ logger:warn("Warning!")
 logger:error("Error occurred")
 logger:fatal("Critical failure")    -- Least verbose
 
--- Direct Console Output (bypasses writeLog)
+-- Direct Console Output (bypasses writeLog; logs at INFO, so nothing at WARN or above)
 logger:log("Quick debug message")   -- Uses print()
 ```
 
@@ -91,7 +91,7 @@ logger:setLevel("DEBUG")
 | WARN  | Warnings, deprecated usage               | `logger:warn("Slow operation")`      |
 | ERROR | Errors, failed operations                | `logger:error("Failed to save")`     |
 | FATAL | Critical failures                        | `logger:fatal("Cannot continue")`    |
-| (log) | Quick debugging, direct console output   | `logger:log("Test message")`         |
+| (log) | Quick debugging via print() (level INFO) | `logger:log("Test message")`         |
 
 ## Complete Example
 

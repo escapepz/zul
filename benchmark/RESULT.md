@@ -17,9 +17,9 @@
 
 ---
 
-## 1. Quantitative Benchmark (`MyBenchmark.lua`)
+## 1. Quantitative Benchmark (the `MyBenchmark.lua` of ZUL 1.1.0, now `my_benchmark.lua` of `zul_test_performance`)
 
-The benchmark measures the raw throughput of the logging system by generating 5,000 log lines as quickly as possible.
+The benchmark of that version logged 100 lines on each game tick, 5,000 in all, and read the clock in seconds: its '1 second' is one step of `os.time()`, not a rate of ZUL. The file times one loop of 5,000 lines with `getTimestampMs()` since ecfc27e; the figures below were not made again.
 
 ### Results
 
@@ -29,9 +29,11 @@ The benchmark measures the raw throughput of the logging system by generating 5,
 
 > **Observation**: The system successfully processed 5,000 log entries in exactly 1 second, meeting the target guideline of handling high-volume logging without crashing.
 
+A rate of the old clock (see above), not of ZUL.
+
 ---
 
-## 2. In-Game Stress Test (`MyClientStressTest.lua`)
+## 2. In-Game Stress Test (`my_client_stress_test.lua`)
 
 The stress test spams **200 TRACE logs every single game tick** to simulate an extreme "worst-case" scenario for mod debugging.
 

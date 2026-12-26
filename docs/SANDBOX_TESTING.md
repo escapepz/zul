@@ -36,8 +36,8 @@ other:trace("OtherMod: This should NOT appear (Still INFO)")
 
 ### Expected Result
 
-- The console shows `[TRACE] TargetMod: This SHOULD appear`.
-- The console does **not** show the `OtherMod` trace message.
+- Check `Zomboid/Logs/<session>_TargetMod.txt` for: `[TRACE] TargetMod: This SHOULD appear`, after the tag of the side (`[SINGLE_PLAYER]` in single-player). A logger line goes through `writeLog` and never through `print`, so the Print Hook Mode makes no difference: the line is in that file in every mode, and on the console in no mode.
+- No log file has the `OtherMod` trace message: `OtherMod` is not in the Include list, so ZUL drops the line before it writes anything.
 
 ---
 
@@ -65,8 +65,8 @@ noisy:trace("NoisyMod: This should NOT appear (Excluded)")
 
 ### Expected Result
 
-- The console shows `[TRACE] NormalMod: This SHOULD appear`.
-- The console does **not** show the `NoisyMod` trace message.
+- Check `Zomboid/Logs/<session>_NormalMod.txt` for: `[TRACE] NormalMod: This SHOULD appear`, after the tag of the side (`[SINGLE_PLAYER]` in single-player). As in Scenario 1, the line is in that file in every Print Hook Mode and on the console in no mode.
+- No log file has the `NoisyMod` trace message: `NoisyMod` is in the Exclude list, so ZUL drops the line before it writes anything.
 
 ---
 
@@ -123,7 +123,7 @@ logger:info("ZUL Info message")
 
 ## Scenario 5: Server Synchronization (Multiplayer)
 
-_Verifies that the client correctly refreshes settings from the server._
+_Verifies that the client loads the settings of the server._
 
 ### Setup
 
@@ -134,14 +134,15 @@ _Verifies that the client correctly refreshes settings from the server._
 ### Execution
 
 1. Boot the game and join the server.
-2. ZUL will initialize on boot with local settings.
-3. Wait for the server sync to complete (usually happens during the loading screens).
+2. ZUL finds no sandbox of the session at boot, so it stays unloaded.
+3. The server's settings arrive during the loading screens; ZUL loads them then.
 
 ### Expected Result
 
-- Check the console logs for: `[ZUL] [TRACE] ZUL sandbox settings refreshed (Server Sync)`.
+- Check `<session>_ZUL.txt` for: `[CLIENT] [INFO] ZUL Framework initialized with sandbox settings`, once the settings of the server have arrived.
+- `[CLIENT] [TRACE] ZUL sandbox settings refreshed: GlobalLogLevel=2 PrintHookMode=2 IncludeMods=zul_client ExcludeMods=` appears in the same file only when a later refresh brings other values than the ones ZUL has. ZUL writes it once per change.
 - If you run the test module, it should show: `Mod Status - {modName=ZUL_Client, effectiveLevel=20, isIncluded=true, globalLevel=20}` (Level 20 is DEBUG).
-- This confirms the client successfully overwrote its local boot settings with the server's configuration.
+- This confirms the client loaded the server's configuration.
 
 ---
 

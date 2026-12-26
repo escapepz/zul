@@ -1,0 +1,55 @@
+-- @author eScape <https://github.com/escapepz/ZUL>
+
+local printAtLoad = print
+
+-- The scenario must load without ZUL. LuaManager.GlobalObject.require (42.23.0) does not
+-- throw when the file is missing: it logs and returns nil, so the shape of the result is
+-- checked, not the pcall status alone.
+local hasZUL, ZUL = pcall(require, "zul")
+if not hasZUL or type(ZUL) ~= "table" then
+    print("[zul_test] ZUL not found or invalid - scenario skipped, prints stay vanilla")
+    return
+end
+local check = require("zul_test/check")
+
+print("[zul_test] load-time print (global print during shared/ file load)")
+
+printAtLoad("[zul_test] bypass demo via captured local print (captured after hook install)")
+
+local function runPrintHookTests()
+    local hookInstalled = ZUL._printHookInstalled == true
+    local mode = ZUL.sandboxOptions.printHookMode or "unified"
+    print("[zul_test] === print hook scenario start ===")
+    print("[zul_test] hookInstalled=" .. tostring(hookInstalled) .. ", mode=" .. tostring(mode))
+    local hook = ZUL.sandboxOptions.printHookMode
+    check.that(
+        "S_HOOK",
+        hook == "off" or hook == "unified" or hook == "permod",
+        "hook=" .. tostring(hook)
+    )
+
+    print("[zul_test] runtime print inside OnInitGlobalModData handler")
+
+    print("[zul_test] fidelity 1/4: print() - next line is empty")
+    print()
+    print("[zul_test] fidelity 2/4: print(nil) - next line is 'nil'")
+    print(nil)
+    print("[zul_test] fidelity 3/4: print({a = 1}) - next line is raw table tostring")
+    print({ a = 1 })
+    print("[zul_test] fidelity 4/4: multi-arg - next line is tab-joined")
+    print("[zul_test] a", "b", "c")
+
+    print("[zul_test] === print hook scenario end ===")
+end
+
+local function printProbes()
+    print("[zul_test] probe-after-start")
+    print("[zul_test] probe-tab-a", "probe-tab-b")
+end
+
+check.addScenario("OnGameBoot", function()
+    print("[zul_test] probe-at-boot")
+end)
+check.addScenario("OnInitGlobalModData", runPrintHookTests)
+check.addScenario("OnServerStarted", printProbes)
+check.addScenario("OnGameStart", printProbes)

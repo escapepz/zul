@@ -6,7 +6,14 @@
 
 local ZUL = require("zul")
 
+-- One-time migration notice (v1.2.2): ZUL 2 ships as a separate workshop item (zul2).
+local migrateNoticeShown = false
+
 local function initializeZUL(force)
+    if not migrateNoticeShown then
+        migrateNoticeShown = true
+        print("[ZUL] ZUL 2 is now available on the Workshop (mod id: zul2) - consider migrating")
+    end
     local sandbox = ZUL.sandboxOptions
     local wasLoaded = sandbox.loaded
 

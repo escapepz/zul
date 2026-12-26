@@ -4,9 +4,17 @@
 node_modules/
 .development
 
+# gate1 test runtime: interpreter is LOCAL ONLY, never shipped in git
+# (see TESTS/TESTING.md, section Requirements)
+TESTS/vendor/
+
 .tmp
 .template-mod
 .template-language
+TESTS/gate3/local.config.json
+
+# run log of the development workflows (AGENTS.md): local, never committed
+.agents/runs.jsonl
 
 luac.out
 

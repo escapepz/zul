@@ -1,3 +1,8 @@
+allowBuilds:
+  '@johnnymorganz/stylua-bin': true
+  lefthook: true
+minimumReleaseAgeExclude:
+  - pz_lua_testkit@0.3.1-rc.202612130012
 onlyBuiltDependencies:
   - '@johnnymorganz/stylua-bin'
   - lefthook

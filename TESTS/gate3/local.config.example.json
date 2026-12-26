@@ -1,0 +1,4 @@
+{
+    "pzHome": "<the game install, the folder that holds projectzomboid.jar>",
+    "workshopOut": "<the pzstudio output dir, the folder that holds the Workshop items>"
+}

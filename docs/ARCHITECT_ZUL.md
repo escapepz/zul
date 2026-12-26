@@ -16,21 +16,22 @@ In Project Zomboid, Lua scripts are often parsed and executed before the game en
 
 ### The Multi-Path Initialization
 
-To ensure ZUL captures sandbox settings as early as possible without crashing, it uses a five-stage initialization in `ZUL_Init.lua`:
+To ensure ZUL captures sandbox settings as early as possible without crashing, it uses a four-event initialization in `zul_init.lua`:
 
-1.  **`OnGameBoot`**: The earliest possible hook. Processes local settings; useful for local play and fast-loading mods.
-2.  **`OnInitGlobalModData`**: **The Primary Hook.** Fired when global mod data is ready. In Multiplayer, this is often the point of server settings synchronization. (Forces a refresh).
-3.  **`OnInitWorld`**: Fired after the world has initialized. A key safety net for world-logic mods. (Forces a refresh).
-4.  **`OnGameStart`**: Triggered when the player physically enters the world. Final client-side fallback. (Forces a refresh).
-5.  **`OnServerStarted`**: Triggered when the server setup completes. Final server-side fallback. (Forces a refresh).
+1.  **`OnGameBoot`**: The earliest possible hook. On a server (a dedicated one, or the server process a co-op host starts) the engine has the sandbox of the session before this event, so ZUL loads the settings here. A client and single-player get the sandbox later, so there it reads nothing.
+2.  **`OnInitGlobalModData`**: **The Primary Hook.** Fired when global mod data is ready. On a client and in single-player this is the first read: on a client, `OnGameBoot` fires before the server's sandbox arrives; in single-player, the engine loads the sandbox of the save after `OnInitWorld`. (Forces a refresh).
+3.  **`OnGameStart`**: Triggered when the player physically enters the world. Final client-side fallback. (Forces a refresh).
+4.  **`OnServerStarted`**: Triggered when the server setup completes. Final server-side fallback. (Forces a refresh).
 
 ### Forced Synchronization
 
 Project Zomboid Multiplayer has a known delay between script execution and full Sandbox synchronization. ZUL solves this by allowing **Forced Refreshes** in its lifecycle events. While the first boot might use defaults, subsequent events will overwrite them as soon as the real server data arrives. This ensures that the framework eventually holds the correct levels for the duration of the session.
 
-### Proactive Self-Healing
+### No Self-Healing Needed
 
-Every time a mod author calls `ZUL.new()`, the framework internally checks if settings are loaded. If the game engine just made them available, ZUL "snags" them immediately without waiting for the next event trigger. (Refreshes are handled by the lifecycle events above).
+`ZUL.new()` only creates the logger; it reads no settings, and it does not need to: every log method calculates the "Effective Level" at the moment of the call. A logger that logs before the first read uses the framework's default level (`INFO`); after it, all logs respect the sandbox configuration. (Refreshes are handled by the lifecycle events above).
+
+ZUL 1 differed in two points: it also forced a refresh at `OnInitWorld`, and it made an unforced read at `OnGameBoot` on every side.
 
 ## 3. Log Level Hierarchy (Sovereignty)
 
@@ -44,8 +45,8 @@ ZUL respects a strict order of operations to ensure both mod authors and server 
 
 ## 4. Performance & Engineering Notes
 
-- **Diagnostic Guards**: Because PZ dynamically populates the `SandboxVars` table based on text files, static analyzers (like EmmyLua) see them as "undefined fields". ZUL uses specific suppression comments to maintain a clean linting environment while maintaining dynamic flexibility.
-- **Call Overhead**: The "Lazy Initialization" inside `ZUL.new` uses a truthy-check guard. Once initialized, the overhead of this check is negligible (nanoseconds), making logger creation extremely cheap and safe to use in constructors.
+- **Diagnostic Guards**: Because PZ dynamically populates the `SandboxVars` table based on text files, static analyzers (like EmmyLua) see them as "undefined fields". ZUL 2 declares the shape of the table instead (`---@class ZulSandboxVars` and `---@class SandboxVars`, at the top of `zul2/42/media/lua/shared/zul2/zul.lua`), so the analyzer stays clean without a suppression; ZUL 1 keeps suppression comments.
+- **Call Overhead**: `ZUL.new` only creates the logger and its methods; it reads no settings, making logger creation extremely cheap and safe to use in constructors.
 - **Side-Safety**: ZUL identifies its execution context (Server/Client/Single-Player) dynamically, ensuring log prefixes correctly represent where the message originated.
 
 ## 5. Usage Best Practices

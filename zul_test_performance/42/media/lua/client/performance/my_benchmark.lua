@@ -1,0 +1,55 @@
+local hasZUL, ZUL = pcall(require, "zul")
+---@diagnostic disable-next-line: impossible-if, unnecessary-if
+if not hasZUL or type(ZUL) ~= "table" or not ZUL.new or not ZUL.Level then
+    print("ZUL not found or invalid! Skipping benchmark.")
+    return
+end
+
+local format = string.format
+local getTimestampMs = getTimestampMs
+
+-- One loop, timed as a whole. A batch logged on each tick would cap the rate at the batch size
+-- times the frames a second: the number would say the frame rate, not what ZUL costs. The clock
+-- is getTimestampMs(): os.time() moves in steps of one second.
+local BENCH_LINES = 5000
+
+local function runBenchmark()
+    local logger = ZUL.new("ZUL_Bench")
+    logger:setLevel(ZUL.Level.DEBUG)
+    local myRandom = newrandom()
+
+    print("ZUL Benchmark: Started (" .. BENCH_LINES .. " lines in one loop)")
+    local started = getTimestampMs()
+    for i = 1, BENCH_LINES do
+        logger:debug("Bench", {
+            index = i,
+            value = myRandom:random(),
+        })
+    end
+    local elapsedMs = getTimestampMs() - started
+
+    -- LuaManager.getTimestampMs (42.23.0) moves in steps of one millisecond. A rate made from
+    -- a loop that took none would be made up, so there is none then.
+    local linesPerSecond = elapsedMs > 0 and BENCH_LINES * 1000 / elapsedMs or nil
+
+    logger:info("BenchmarkResult", {
+        lines = BENCH_LINES,
+        ms = elapsedMs,
+        linesPerSecond = linesPerSecond,
+    })
+
+    print("------------------------------------------")
+    print("ZUL Benchmark Results:")
+    print(format("Total Lines: %d", BENCH_LINES))
+    print(format("Elapsed Time: %.0f ms", elapsedMs))
+    if linesPerSecond then
+        print(format("Lines Per Second: %.2f", linesPerSecond))
+    else
+        print("Lines Per Second: none, the loop took less than 1 ms")
+    end
+    print("------------------------------------------")
+end
+
+ZUL_StartBenchmark = function()
+    runBenchmark()
+end
